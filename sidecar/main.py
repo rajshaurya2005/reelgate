@@ -69,14 +69,16 @@ def parse_bootstrap_line(line: str) -> RuntimeConfig:
 
 def _start_stdin_eof_watchdog() -> threading.Thread:
     """Daemon thread blocked reading stdin; exits immediately on EOF (parent crash/SIGKILL)."""
+    stdin_fd = sys.stdin.fileno()
 
     def _watch() -> None:
         try:
+            # Read raw fd directly so interpreter shutdown never deadlocks on BufferedReader's lock.
             while True:
-                chunk = sys.stdin.buffer.read(1)
+                chunk = os.read(stdin_fd, 1)
                 if not chunk:
                     break
-        except Exception:
+        except OSError:
             pass
         os._exit(0)
 
