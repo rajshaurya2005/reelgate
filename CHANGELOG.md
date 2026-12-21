@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **YouTube clip trimming (`RG-001`)**: Added optional `clip_start_sec` and `clip_end_sec` inputs (3–180s) to MCP `submit_reel`, padded `yt-dlp --download-sections` fetching, frame-accurate `ffmpeg` `-ss`/`-t` transcoding with post-trim re-probing, clip-aware SQLite deduplication (`idx_jobs_active_dedup`), idempotent DB migrations (`sidecar/db/migrations.py`), and clip range badges in the Approvals and Jobs views.
+- **9:16 aspect-ratio reframing (`RG-002`)**: Added `reframe_mode` (`original` | `center_crop` | `blur_pad`) to MCP `submit_reel`, `1080x1920` `yuv420p` `setsar=1` FFmpeg filtergraphs (`sidecar/engine/media_filters.py`), non-9:16 warning suppression for reframed outputs, Rust/TS `ReframeMode` contract parity, and reframe badges in Approvals.
+- **Scheduled publishing (`RG-003`)**: Added `scheduled` job status and optional `scheduled_for` UTC timestamp (up to 30 days ahead) across MCP `submit_reel`, `POST /internal/jobs/{job_id}/approve`, Tauri `approve_job`, and SQLite (with transactional table-rebuild migration for legacy DBs). Added local `JobScheduler` (`sidecar/core/scheduler.py`) respecting per-account dispatch serialization, cooldowns, daily caps, and auth state, plus `datetime-local` scheduling controls in Approvals and scheduled timestamp display in Jobs.
+- **Native desktop notifications for tray mode (`RG-004`)**: Added `tauri-plugin-notification` with focus-gated, redacted OS notifications in `src-tauri/src/sidecar/notify.rs` for `approval:created` and `account:challenge_required` SSE events when the main window is hidden or unfocused.
+- **Interactive cover frame picker (`RG-005`)**: Added `POST /internal/jobs/{job_id}/cover`, Tauri `update_job_cover`, atomic per-job locked cover extraction (`sidecar/core/approvals.py`), and `ApprovalCard.tsx` with video-scrubber "Use Current Frame as Cover" controls, timestamp readout, and cache-busted thumbnail previews.
+
+### Fixed
+- **Scheduled workspace preservation**: Fixed `WorkspaceManager.sweep_orphans()` so active/scheduled job directories are never deleted by `max_age_sec` on restart.
+- **CI tool config resolution**: Passed `--config sidecar/pyproject.toml` to `ruff` and `-c sidecar/pyproject.toml` to `pytest` in `.github/workflows/ci.yml` and `AGENTS.md` so root-level runs apply sidecar lint/format/pytest configuration consistently across `sidecar/` and `tests/`.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

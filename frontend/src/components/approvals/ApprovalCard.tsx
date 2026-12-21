@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { formatTimestamp } from "../../lib/format";
+import { formatClipRange, formatTimestamp } from "../../lib/format";
 import { toPreviewUrl } from "../../lib/ipc";
 import type { InternalJob } from "../../types";
 
@@ -9,11 +9,13 @@ interface Props {
   job: InternalJob;
   accountLabel: string;
   draft: string;
+  schedule: string;
   serverRunning: boolean;
   busy: boolean;
   coverBusy: boolean;
   coverRevision: number;
   onDraftChange: (value: string) => void;
+  onScheduleChange: (value: string) => void;
   onApprove: () => void;
   onReject: () => void;
   onUpdateCover: (timestampSec: number) => void;
@@ -23,11 +25,13 @@ export function ApprovalCard({
   job,
   accountLabel,
   draft,
+  schedule,
   serverRunning,
   busy,
   coverBusy,
   coverRevision,
   onDraftChange,
+  onScheduleChange,
   onApprove,
   onReject,
   onUpdateCover,
@@ -42,12 +46,21 @@ export function ApprovalCard({
   const coverSrc = rawCoverSrc
     ? `${rawCoverSrc}${rawCoverSrc.includes("?") ? "&" : "?"}${cacheToken}`
     : null;
-  const hasAspectWarning = job.warnings.some(
-    (w) =>
-      w.toLowerCase().includes("aspect") ||
-      w.toLowerCase().includes("landscape"),
-  );
+  const hasAspectWarning =
+    job.reframe_mode === "original" &&
+    job.warnings.some(
+      (w) =>
+        w.toLowerCase().includes("aspect") ||
+        w.toLowerCase().includes("landscape"),
+    );
   const overLimit = draft.length > CAPTION_MAX;
+  const clipRange = formatClipRange(job.clip_start_sec, job.clip_end_sec);
+  const reframeLabel =
+    job.reframe_mode === "center_crop"
+      ? "9:16 Crop"
+      : job.reframe_mode === "blur_pad"
+        ? "9:16 Blur Pad"
+        : null;
 
   const handleUseCurrentFrame = () => {
     const rawTs = videoRef.current?.currentTime ?? 0;
@@ -110,6 +123,12 @@ export function ApprovalCard({
           <div>
             <strong>{job.title || job.video_id}</strong>
             <div className="muted small">{accountLabel}</div>
+            {(clipRange || reframeLabel) && (
+              <div className="tag-row">
+                {clipRange && <span className="tag mono">{clipRange}</span>}
+                {reframeLabel && <span className="tag">{reframeLabel}</span>}
+              </div>
+            )}
           </div>
           <code className="mono small">{job.job_id}</code>
         </div>
@@ -144,6 +163,15 @@ export function ApprovalCard({
           />
         </label>
 
+        <label className="full-width">
+          <span className="small muted">Schedule for (optional)</span>
+          <input
+            type="datetime-local"
+            value={schedule}
+            onChange={(e) => onScheduleChange(e.target.value)}
+          />
+        </label>
+
         <div className="button-row">
           <button
             className="btn btn-primary"
@@ -152,7 +180,7 @@ export function ApprovalCard({
             }
             onClick={onApprove}
           >
-            Approve &amp; Upload
+            {schedule.trim() ? "Approve & Schedule" : "Approve & Upload"}
           </button>
           <button
             className="btn btn-danger-outline"

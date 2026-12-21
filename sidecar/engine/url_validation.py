@@ -109,21 +109,26 @@ def format_aspect_ratio(width: int, height: int) -> str:
 
 
 def evaluate_reel_compatibility(
-    duration_sec: float, width: int, height: int
+    duration_sec: float,
+    width: int,
+    height: int,
+    *,
+    skip_duration_check: bool = False,
 ) -> tuple[bool, list[str]]:
     warnings: list[str] = []
     compatible = True
 
-    if duration_sec < MIN_DURATION_SEC:
-        compatible = False
-        warnings.append(
-            f"Duration {duration_sec:.1f}s is below the minimum of {MIN_DURATION_SEC:.0f}s."
-        )
-    elif duration_sec > MAX_DURATION_SEC:
-        compatible = False
-        warnings.append(
-            f"Duration {duration_sec:.1f}s exceeds the maximum of {MAX_DURATION_SEC:.0f}s."
-        )
+    if not skip_duration_check:
+        if duration_sec < MIN_DURATION_SEC:
+            compatible = False
+            warnings.append(
+                f"Duration {duration_sec:.1f}s is below the minimum of {MIN_DURATION_SEC:.0f}s."
+            )
+        elif duration_sec > MAX_DURATION_SEC:
+            compatible = False
+            warnings.append(
+                f"Duration {duration_sec:.1f}s exceeds the maximum of {MAX_DURATION_SEC:.0f}s."
+            )
 
     if width > 0 and height > 0:
         ratio = width / height

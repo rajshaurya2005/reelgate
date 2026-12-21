@@ -19,6 +19,7 @@ from sidecar.db.models import (
     VALID_ACCOUNT_STATUSES,
     VALID_JOB_STATUSES,
     VALID_POSTING_MODES,
+    VALID_REFRAME_MODES,
     compute_request_hash,
     to_internal_job,
     to_mcp_account,
@@ -115,6 +116,9 @@ class JobStore:
     def list_in_flight_jobs(self) -> list[dict[str, Any]]:
         return self._job_queries.list_in_flight_jobs()
 
+    def list_due_scheduled_jobs(self, now_iso: str) -> list[dict[str, Any]]:
+        return self._job_queries.list_due_scheduled_jobs(now_iso)
+
     def count_active_jobs(self) -> int:
         return self._job_queries.count_active_jobs()
 
@@ -128,6 +132,7 @@ __all__ = [
     "VALID_ACCOUNT_STATUSES",
     "VALID_JOB_STATUSES",
     "VALID_POSTING_MODES",
+    "VALID_REFRAME_MODES",
     "JobStore",
     "compute_request_hash",
     "to_internal_job",

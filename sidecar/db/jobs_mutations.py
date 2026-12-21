@@ -8,7 +8,12 @@ from typing import Any
 
 from sidecar.db.connection import DatabaseConnection
 from sidecar.db.jobs_queries import JobsQueryRepository
-from sidecar.db.models import VALID_JOB_STATUSES, compute_request_hash, to_internal_job
+from sidecar.db.models import (
+    VALID_JOB_STATUSES,
+    VALID_REFRAME_MODES,
+    compute_request_hash,
+    to_internal_job,
+)
 from sidecar.security import SidecarError, new_id, redact_text, utc_now_iso
 
 _UPDATABLE_JOB_FIELDS = frozenset(
@@ -19,6 +24,7 @@ _UPDATABLE_JOB_FIELDS = frozenset(
         "status",
         "progress_pct",
         "warnings",
+        "scheduled_for",
         "local_video_path",
         "local_cover_path",
         "ig_media_id",
@@ -46,13 +52,25 @@ class JobsMutationRepository:
         force_repost: bool,
         approval_required: bool,
         title: str | None = None,
+        clip_start_sec: float | None = None,
+        clip_end_sec: float | None = None,
+        reframe_mode: str = "original",
+        scheduled_for: str | None = None,
     ) -> tuple[dict[str, Any], bool]:
+        norm_start = None if clip_start_sec is None else float(clip_start_sec)
+        norm_end = None if clip_end_sec is None else float(clip_end_sec)
+        if reframe_mode not in VALID_REFRAME_MODES:
+            raise SidecarError("INVALID_REQUEST", f"Invalid reframe_mode: {reframe_mode}")
         req_hash = compute_request_hash(
-            account_id=account_id,
-            video_id=video_id,
-            caption=caption,
-            cover_timestamp_sec=cover_timestamp_sec,
-            force_repost=force_repost,
+            account_id,
+            video_id,
+            caption,
+            cover_timestamp_sec,
+            force_repost,
+            norm_start,
+            norm_end,
+            reframe_mode,
+            scheduled_for,
         )
         now = utc_now_iso()
         job_id = new_id("job")
@@ -79,11 +97,13 @@ class JobsMutationRepository:
                         """
                         SELECT job_id, status FROM jobs
                         WHERE account_id = ? AND video_id = ?
+                          AND COALESCE(clip_start_sec, -1.0) = COALESCE(?, -1.0)
+                          AND COALESCE(clip_end_sec, -1.0) = COALESCE(?, -1.0)
                           AND force_repost = 0
                           AND status NOT IN ('failed', 'rejected', 'cancelled')
                         LIMIT 1
                         """,
-                        (account_id, video_id),
+                        (account_id, video_id, norm_start, norm_end),
                     ).fetchone()
                     if existing_active is not None:
                         self._db.conn.execute("ROLLBACK")
@@ -102,9 +122,10 @@ class JobsMutationRepository:
                     INSERT INTO jobs (
                         job_id, account_id, idempotency_key, request_hash,
                         video_id, canonical_url, title, caption, cover_timestamp_sec,
+                        clip_start_sec, clip_end_sec, reframe_mode, scheduled_for,
                         force_repost, approval_required, status, progress_pct,
                         warnings_json, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, '[]', ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, '[]', ?, ?)
                     """,
                     (
                         job_id,
@@ -116,6 +137,10 @@ class JobsMutationRepository:
                         title,
                         caption,
                         None if cover_timestamp_sec is None else float(cover_timestamp_sec),
+                        norm_start,
+                        norm_end,
+                        reframe_mode,
+                        scheduled_for,
                         1 if force_repost else 0,
                         1 if approval_required else 0,
                         now,

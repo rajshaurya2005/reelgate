@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatClipRange } from "../lib/format";
 import { cancelJob } from "../lib/ipc";
 import type { AccountMeta, InternalJob, JobStatus } from "../types";
 
@@ -16,6 +17,7 @@ const ALL_STATUSES: JobStatus[] = [
   "downloading",
   "transcoding",
   "awaiting_approval",
+  "scheduled",
   "uploading",
   "succeeded",
   "failed",
@@ -28,6 +30,7 @@ const CANCELLABLE: Set<JobStatus> = new Set([
   "downloading",
   "transcoding",
   "awaiting_approval",
+  "scheduled",
 ]);
 
 export function Jobs({
@@ -157,9 +160,19 @@ export function Jobs({
                     <div className="truncate-cell" title={job.title ?? job.canonical_url}>
                       {job.title || job.video_id}
                     </div>
+                    {formatClipRange(job.clip_start_sec, job.clip_end_sec) && (
+                      <span className="tag mono tiny">
+                        {formatClipRange(job.clip_start_sec, job.clip_end_sec)}
+                      </span>
+                    )}
                   </td>
                   <td>
                     <span className={`pill pill-${job.status}`}>{job.status}</span>
+                    {job.status === "scheduled" && job.scheduled_for && (
+                      <div className="muted tiny">
+                        {new Date(job.scheduled_for).toLocaleString()}
+                      </div>
+                    )}
                   </td>
                   <td className="progress-cell">
                     <div className="progress-track">

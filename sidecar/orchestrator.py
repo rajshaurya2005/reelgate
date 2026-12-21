@@ -4,25 +4,27 @@ from __future__ import annotations
 
 import asyncio
 import time
-from pathlib import Path
 from typing import Any
 
 from sidecar.core.approvals import (
     CoverUpdateDeps,
-    approve_job_action,
-    reject_job_action,
+    cancel_job_action,
 )
-from sidecar.core.approvals import (
-    update_job_cover as run_update_job_cover,
-)
+from sidecar.core.approvals import update_job_cover as run_update_job_cover
 from sidecar.core.challenges import resolve_account_challenge, test_account_login
 from sidecar.core.config import RuntimeConfig
 from sidecar.core.events import EventBus, SSELogHandler
-from sidecar.core.lifecycle import drain_and_shutdown
+from sidecar.core.lifecycle import drain_and_shutdown, validate_ytdlp_binary
 from sidecar.core.media_pipeline import MediaPipelineDeps, run_media_pipeline
+from sidecar.core.scheduler import (
+    DEFAULT_POLL_INTERVAL_SEC,
+    JobScheduler,
+    approve_job_workflow,
+    reject_job_workflow,
+)
 from sidecar.core.submission import inspect_video_for_mcp, submit_reel_job
 from sidecar.core.upload_pipeline import UploadPipelineDeps, run_upload_job
-from sidecar.db.store import NON_CANCELLABLE_STATUSES, JobStore
+from sidecar.db.store import JobStore
 from sidecar.engine.instagram import ChallengeInfo, InstagramEngine, LoginResult
 from sidecar.engine.media import (
     download_video,
@@ -33,11 +35,7 @@ from sidecar.engine.media import (
     probe_media,
 )
 from sidecar.engine.workspace import ProcessRegistry, WorkspaceManager
-from sidecar.security import (
-    SECRET_REGISTRY,
-    SidecarError,
-    constant_time_equals,
-)
+from sidecar.security import SECRET_REGISTRY, constant_time_equals, redact_text
 
 
 class Orchestrator:
@@ -49,6 +47,7 @@ class Orchestrator:
         ig_engine: InstagramEngine,
         *,
         max_concurrent_media: int = 2,
+        poll_interval_sec: float = DEFAULT_POLL_INTERVAL_SEC,
     ) -> None:
         self.config = config
         self.store = store
@@ -70,6 +69,13 @@ class Orchestrator:
         self._started_at: float = 0.0
         self.ytdlp_version: str | None = None
         self.ffmpeg_version: str | None = None
+        self._scheduler = JobScheduler(
+            store=self.store,
+            workspace=self.workspace,
+            events=self.events,
+            schedule_upload_fn=self._schedule_upload_job,
+            poll_interval_sec=poll_interval_sec,
+        )
 
     def set_mcp_token(self, token: str) -> None:
         if self._mcp_token:
@@ -94,6 +100,7 @@ class Orchestrator:
         self.workspace.sweep_orphans(self.store.list_active_job_ids())
         self.ytdlp_version = await get_binary_version(self.config.ytdlp_path, "--version")
         self.ffmpeg_version = await get_binary_version(self.config.ffmpeg_path, "-version")
+        self._scheduler.start()
 
     @property
     def uptime_sec(self) -> float:
@@ -119,6 +126,10 @@ class Orchestrator:
         caption: str,
         idempotency_key: str,
         cover_timestamp_sec: float | None = None,
+        clip_start_sec: Any = None,
+        clip_end_sec: Any = None,
+        reframe_mode: Any = None,
+        scheduled_for: Any = None,
         force_repost: bool = False,
     ) -> dict[str, Any]:
         return await submit_reel_job(
@@ -128,6 +139,10 @@ class Orchestrator:
             caption=caption,
             idempotency_key=idempotency_key,
             cover_timestamp_sec=cover_timestamp_sec,
+            clip_start_sec=clip_start_sec,
+            clip_end_sec=clip_end_sec,
+            reframe_mode=reframe_mode,
+            scheduled_for=scheduled_for,
             force_repost=force_repost,
             store=self.store,
             events=self.events,
@@ -177,23 +192,27 @@ class Orchestrator:
             ),
         )
 
-    async def approve_job(self, job_id: str, caption: str | None = None) -> dict[str, Any]:
-        return await approve_job_action(
+    async def approve_job(
+        self, job_id: str, caption: str | None = None, scheduled_for: Any = None
+    ) -> dict[str, Any]:
+        return await approve_job_workflow(
             job_id,
             caption=caption,
+            scheduled_for=scheduled_for,
             store=self.store,
             events=self.events,
             schedule_upload_fn=self._schedule_upload_job,
         )
 
     async def reject_job(self, job_id: str, reason: str | None = None) -> dict[str, Any]:
-        return await reject_job_action(
+        return await reject_job_workflow(
             job_id,
             reason=reason,
             store=self.store,
             workspace=self.workspace,
             events=self.events,
             cancelled_jobs=self._cancelled_jobs,
+            redact_fn=redact_text,
         )
 
     async def update_job_cover(self, job_id: str, timestamp_sec: Any) -> dict[str, Any]:
@@ -213,31 +232,17 @@ class Orchestrator:
         )
 
     async def cancel_job(self, job_id: str, *, actor: str = "mcp") -> dict[str, Any]:
-        allowed_from = frozenset({"queued", "downloading", "transcoding", "awaiting_approval"})
-        updated = self.store.transition_job(
+        return await cancel_job_action(
             job_id,
-            allowed_from=allowed_from,
-            to_status="cancelled",
             actor=actor,
-            event_type="job_cancelled",
-            extra_fields={"local_video_path": None, "local_cover_path": None},
-            conflict_code="JOB_NOT_CANCELLABLE",
-            conflict_message=(
-                f"Job {job_id} cannot be cancelled because it is uploading or already finished."
-            ),
+            store=self.store,
+            workspace=self.workspace,
+            events=self.events,
+            process_registry=self.process_registry,
+            cancelled_jobs=self._cancelled_jobs,
+            tasks=self._tasks,
+            jobs_waiting_challenge=self._jobs_waiting_challenge,
         )
-        self._cancelled_jobs.add(job_id)
-        self.process_registry.kill_job(job_id)
-        task = self._tasks.pop(job_id, None)
-        if task is not None and not task.done():
-            task.cancel()
-        self.workspace.cleanup_job_dir(job_id)
-        for jobs in self._jobs_waiting_challenge.values():
-            jobs.discard(job_id)
-        if updated["status"] not in NON_CANCELLABLE_STATUSES:
-            updated = self.store.get_job(job_id) or updated
-        self.events.publish("job:updated", {"job": updated})
-        return updated
 
     async def test_login(self, account_id: str) -> LoginResult:
         return await test_account_login(
@@ -264,14 +269,10 @@ class Orchestrator:
         )
 
     async def update_ytdlp_binary(self, new_path: str) -> str:
-        p = Path(new_path)
-        exists = await asyncio.to_thread(p.exists)
-        if not p.is_absolute() or not exists:
-            raise SidecarError("INVALID_REQUEST", f"Invalid yt-dlp binary path: {new_path}")
-        version = await get_binary_version(str(p), "--version")
-        if not version:
-            raise SidecarError("INVALID_REQUEST", "Failed to execute yt-dlp --version.")
-        self.config.ytdlp_path = str(p)
+        resolved, version = await validate_ytdlp_binary(
+            new_path, get_binary_version_fn=get_binary_version
+        )
+        self.config.ytdlp_path = resolved
         self.ytdlp_version = version
         return version
 
@@ -280,6 +281,7 @@ class Orchestrator:
             return 0
         self._shutting_down = True
         self._accepting_mcp = False
+        await self._scheduler.stop()
         return await drain_and_shutdown(
             store=self.store,
             workspace=self.workspace,

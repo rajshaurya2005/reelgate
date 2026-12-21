@@ -4,8 +4,8 @@
 
 ## Architecture
 
-- `sidecar/` — Python 3.12 process bootstrapped via a single-line JSON object on `stdin` (exits on `stdin` EOF). Runs the loopback MCP server (`/mcp`), internal control/SSE API (`/internal/*`), job orchestrator, media (`yt-dlp`/`ffmpeg`) & Instagram engines, and is the sole writer of `jobs.db` (SQLite WAL).
-- `src-tauri/` — Rust Tauri v2 host. Supervises the sidecar, owns the OS Keychain + AES-256-GCM credential vault (`vault.bin`) and its loopback callback API, provides read-only `jobs.db` fallback when the sidecar is stopped, handles `yt-dlp` updates, tray/single-instance lifecycle, and Tauri IPC.
+- `sidecar/` — Python 3.12 process bootstrapped via a single-line JSON object on `stdin` (exits on `stdin` EOF). Runs the loopback MCP server (`/mcp`), internal control/SSE API (`/internal/*`), job orchestrator & background scheduler, media (`yt-dlp`/`ffmpeg`) & Instagram engines, and is the sole writer of `jobs.db` (SQLite WAL).
+- `src-tauri/` — Rust Tauri v2 host. Supervises the sidecar, owns the OS Keychain + AES-256-GCM credential vault (`vault.bin`) and its loopback callback API, provides read-only `jobs.db` fallback when the sidecar is stopped, dispatches focus-gated native desktop notifications, handles `yt-dlp` updates, tray/single-instance lifecycle, and Tauri IPC.
 - `frontend/` — Vite + React 18 + TypeScript dashboard communicating with `src-tauri/` via Tauri IPC and events.
 - `tests/` — Pytest unit, integration, contract-parity, zero-comment, and repo-hygiene suites.
 
@@ -27,15 +27,15 @@ cd frontend && npm ci
 npx --prefix frontend tauri dev
 
 # Lint, format & typecheck
-uv run --project sidecar --python 3.12 ruff format --check sidecar tests
-uv run --project sidecar --python 3.12 ruff check sidecar tests
+uv run --project sidecar --python 3.12 ruff format --config sidecar/pyproject.toml --check sidecar tests
+uv run --project sidecar --python 3.12 ruff check --config sidecar/pyproject.toml sidecar tests
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 npm --prefix frontend exec tsc -- --noEmit && npm --prefix frontend run build
 bash -n scripts/build_sidecar.sh
 
 # Tests
-uv run --project sidecar --python 3.12 pytest -v tests
+uv run --project sidecar --python 3.12 pytest -c sidecar/pyproject.toml -v tests
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 

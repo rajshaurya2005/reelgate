@@ -156,6 +156,11 @@
   color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.35);
 }
+.pill-scheduled {
+  background: rgba(99, 102, 241, 0.18);
+  color: #c7d2fe;
+  border-color: rgba(99, 102, 241, 0.4);
+}
 
 .tag-row {
   display: flex;

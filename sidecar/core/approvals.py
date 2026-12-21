@@ -1,4 +1,4 @@
-"""Approval, rejection, and interactive cover frame update workflows."""
+"""Interactive cover frame update and job cancellation workflows."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from typing import Any
 
 from sidecar.core.config import RuntimeConfig
 from sidecar.core.events import EventBus
-from sidecar.db.store import JobStore
+from sidecar.db.store import NON_CANCELLABLE_STATUSES, JobStore
 from sidecar.engine.workspace import ProcessRegistry, WorkspaceManager
-from sidecar.security import SidecarError, redact_text, sanitize_caption
+from sidecar.security import SidecarError
 
 
 @dataclass(frozen=True)
@@ -29,59 +29,43 @@ class CoverUpdateDeps:
     extract_cover_fn: Callable[..., Any]
 
 
-async def approve_job_action(
+async def cancel_job_action(
     job_id: str,
     *,
-    caption: str | None = None,
-    store: JobStore,
-    events: EventBus,
-    schedule_upload_fn: Callable[[str], None],
-) -> dict[str, Any]:
-    extra: dict[str, Any] = {"progress_pct": 70, "error_code": None, "error_message": None}
-    if caption is not None:
-        extra["caption"] = sanitize_caption(caption)
-    updated = store.transition_job(
-        job_id,
-        allowed_from=frozenset({"awaiting_approval"}),
-        to_status="queued",
-        actor="user",
-        event_type="job_approved",
-        extra_fields=extra,
-        conflict_code="INVALID_STATE",
-        conflict_message=f"Job {job_id} is not awaiting approval.",
-    )
-    events.publish("job:updated", {"job": updated})
-    schedule_upload_fn(job_id)
-    return updated
-
-
-async def reject_job_action(
-    job_id: str,
-    *,
-    reason: str | None = None,
+    actor: str = "mcp",
     store: JobStore,
     workspace: WorkspaceManager,
     events: EventBus,
+    process_registry: ProcessRegistry,
     cancelled_jobs: set[str],
+    tasks: dict[str, asyncio.Task[None]],
+    jobs_waiting_challenge: dict[str, set[str]],
 ) -> dict[str, Any]:
-    cancelled_jobs.add(job_id)
+    allowed_from = frozenset(
+        {"queued", "downloading", "transcoding", "awaiting_approval", "scheduled"}
+    )
     updated = store.transition_job(
         job_id,
-        allowed_from=frozenset({"awaiting_approval"}),
-        to_status="rejected",
-        actor="user",
-        event_type="job_rejected",
-        extra_fields={
-            "error_code": "REJECTED_BY_USER",
-            "error_message": redact_text(reason) if reason else "Rejected by user.",
-            "local_video_path": None,
-            "local_cover_path": None,
-        },
-        conflict_code="INVALID_STATE",
-        conflict_message=f"Job {job_id} is not awaiting approval.",
-        audit_details={"reason": redact_text(reason)} if reason else None,
+        allowed_from=allowed_from,
+        to_status="cancelled",
+        actor=actor,
+        event_type="job_cancelled",
+        extra_fields={"local_video_path": None, "local_cover_path": None},
+        conflict_code="JOB_NOT_CANCELLABLE",
+        conflict_message=(
+            f"Job {job_id} cannot be cancelled because it is uploading or already finished."
+        ),
     )
+    cancelled_jobs.add(job_id)
+    process_registry.kill_job(job_id)
+    task = tasks.pop(job_id, None)
+    if task is not None and not task.done():
+        task.cancel()
     workspace.cleanup_job_dir(job_id)
+    for jobs in jobs_waiting_challenge.values():
+        jobs.discard(job_id)
+    if updated["status"] not in NON_CANCELLABLE_STATUSES:
+        updated = store.get_job(job_id) or updated
     events.publish("job:updated", {"job": updated})
     return updated
 

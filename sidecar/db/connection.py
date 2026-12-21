@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from sidecar.db.migrations import run_migrations
 from sidecar.db.models import SCHEMA_PATH
 from sidecar.security import utc_now_iso
 
@@ -38,6 +39,7 @@ class DatabaseConnection:
             self.conn.execute("PRAGMA busy_timeout=5000;")
             self.conn.execute("PRAGMA synchronous=NORMAL;")
             self.conn.execute("PRAGMA foreign_keys=ON;")
+            run_migrations(self.conn)
             self.conn.executescript(schema_sql)
 
     def close(self) -> None:

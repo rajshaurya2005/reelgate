@@ -1,12 +1,31 @@
-"""Graceful shutdown helper draining active tasks and marking interrupted jobs."""
+"""Graceful shutdown and binary validation helpers."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 from sidecar.core.events import EventBus
 from sidecar.db.store import JobStore
 from sidecar.engine.workspace import ProcessRegistry, WorkspaceManager
+from sidecar.security import SidecarError
+
+
+async def validate_ytdlp_binary(
+    new_path: str,
+    *,
+    get_binary_version_fn: Callable[..., Any],
+) -> tuple[str, str]:
+    p = Path(new_path)
+    exists = await asyncio.to_thread(p.exists)
+    if not p.is_absolute() or not exists:
+        raise SidecarError("INVALID_REQUEST", f"Invalid yt-dlp binary path: {new_path}")
+    version = await get_binary_version_fn(str(p), "--version")
+    if not version:
+        raise SidecarError("INVALID_REQUEST", "Failed to execute yt-dlp --version.")
+    return str(p), version
 
 
 async def drain_and_shutdown(

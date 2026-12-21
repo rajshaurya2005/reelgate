@@ -155,11 +155,16 @@ export async function getJob(job_id: string): Promise<InternalJob> {
 export async function approveJob(
   job_id: string,
   edited_caption?: string,
+  scheduled_for?: string,
 ): Promise<InternalJob> {
   if (!isTauriRuntime()) {
     throw new Error("Job approval requires the Tauri desktop host.");
   }
-  return invoke<InternalJob>("approve_job", { job_id, edited_caption });
+  return invoke<InternalJob>("approve_job", {
+    job_id,
+    edited_caption,
+    scheduled_for,
+  });
 }
 
 export async function updateJobCover(

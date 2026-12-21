@@ -30,16 +30,16 @@ jobs:
         run: uv sync --project sidecar --python ${{ matrix.python-version }} --group dev
 
       - name: Check formatting (ruff format)
-        run: uv run --project sidecar --python ${{ matrix.python-version }} ruff format --check sidecar tests
+        run: uv run --project sidecar --python ${{ matrix.python-version }} ruff format --config sidecar/pyproject.toml --check sidecar tests
 
       - name: Lint (ruff check)
-        run: uv run --project sidecar --python ${{ matrix.python-version }} ruff check sidecar tests
+        run: uv run --project sidecar --python ${{ matrix.python-version }} ruff check --config sidecar/pyproject.toml sidecar tests
 
       - name: Syntax check (py_compile)
         run: uv run --project sidecar --python ${{ matrix.python-version }} python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for r in ('sidecar', 'tests') for p in sorted(pathlib.Path(r).rglob('*.py')) if '.venv' not in p.parts]"
 
       - name: Run tests (pytest)
-        run: uv run --project sidecar --python ${{ matrix.python-version }} pytest -v tests
+        run: uv run --project sidecar --python ${{ matrix.python-version }} pytest -c sidecar/pyproject.toml -v tests
 
       - name: Validate packaging script syntax
         run: bash -n scripts/build_sidecar.sh

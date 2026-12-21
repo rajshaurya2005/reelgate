@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from sidecar.engine.media_filters import (
+    build_download_sections_args,
+    build_trim_args,
+    compute_clip_download_window,
+    filter_reframe_warnings,
+)
 from sidecar.engine.media_models import ProbeResult, VideoMetadata
 from sidecar.engine.media_transcode import (
     build_ffmpeg_transcode_args,
@@ -47,11 +53,15 @@ __all__ = [
     "VIDEO_ID_RE",
     "ProbeResult",
     "VideoMetadata",
+    "build_download_sections_args",
     "build_ffmpeg_transcode_args",
+    "build_trim_args",
     "canonicalize_youtube_url",
+    "compute_clip_download_window",
     "download_video",
     "evaluate_reel_compatibility",
     "extract_cover",
+    "filter_reframe_warnings",
     "format_aspect_ratio",
     "get_binary_version",
     "inspect_video_metadata",

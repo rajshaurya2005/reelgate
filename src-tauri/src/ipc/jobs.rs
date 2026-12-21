@@ -65,11 +65,16 @@ pub async fn approve_job(
     state: State<'_, AppState>,
     job_id: String,
     edited_caption: Option<String>,
+    scheduled_for: Option<String>,
 ) -> Result<InternalJob, String> {
-    let body = match edited_caption {
-        Some(c) => serde_json::json!({ "caption": c }),
-        None => serde_json::json!({}),
-    };
+    let mut payload = serde_json::Map::new();
+    if let Some(c) = edited_caption {
+        payload.insert("caption".to_string(), serde_json::Value::String(c));
+    }
+    if let Some(ts) = scheduled_for {
+        payload.insert("scheduled_for".to_string(), serde_json::Value::String(ts));
+    }
+    let body = serde_json::Value::Object(payload);
     let res: JobWrapper = state
         .sidecar
         .request_json(
