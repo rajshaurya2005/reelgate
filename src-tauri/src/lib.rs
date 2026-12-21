@@ -203,6 +203,7 @@ pub fn run() {
             ipc::list_jobs,
             ipc::get_job,
             ipc::approve_job,
+            ipc::update_job_cover,
             ipc::reject_job,
             ipc::cancel_job,
             ipc::check_ytdlp_update,

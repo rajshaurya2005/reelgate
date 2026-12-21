@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
 import httpx
 
 from sidecar.internal_api import create_internal_app
 from sidecar.orchestrator import Orchestrator
+from tests.unit.helpers import fake_probe
 
 
 async def test_internal_api_endpoints_and_auth(orch: Orchestrator) -> None:
@@ -50,3 +55,75 @@ async def test_internal_api_endpoints_and_auth(orch: Orchestrator) -> None:
         r_del = await client.delete("/internal/accounts/acc_01JINT", headers=headers)
         assert r_del.status_code == 200
         assert r_del.json()["ok"] is True
+
+
+async def test_internal_api_update_job_cover(orch: Orchestrator) -> None:
+    orch.store.create_account(
+        account_id="acc_01JCOV",
+        label="Cover Test",
+        handle="@cov_test",
+        posting_mode="approval_required",
+        cooldown_minutes=15,
+        daily_cap=5,
+        status="ready",
+    )
+    job, _ = orch.store.create_or_dedup_job(
+        account_id="acc_01JCOV",
+        idempotency_key="idem-int-cover-01",
+        video_id="dQw4w9WgXcQ",
+        canonical_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        caption="Cover API test",
+        cover_timestamp_sec=0.5,
+        force_repost=False,
+        approval_required=True,
+    )
+    job_dir = orch.workspace.create_job_dir(job["job_id"])
+    reel = job_dir / "reel.mp4"
+    reel.write_bytes(b"video")
+    cover = job_dir / "cover.jpg"
+    cover.write_bytes(b"old")
+    orch.store.update_job(
+        job["job_id"],
+        status="awaiting_approval",
+        local_video_path=str(reel),
+        local_cover_path=str(cover),
+    )
+
+    app = create_internal_app(orch)
+    headers = {"X-Internal-Secret": "internal-test-secret"}
+    route = f"/internal/jobs/{job['job_id']}/cover"
+
+    async def fake_extract(_vid: Path, out: Path, *_a: Any, **_kw: Any) -> Path:
+        out.write_bytes(b"updated-jpg")
+        return out
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:51420") as client:
+        assert (await client.post(route, json={"timestamp_sec": 2.0})).status_code == 401
+        assert (await client.post(route, headers=headers)).status_code == 400
+        assert (
+            await client.post(route, headers=headers, json={"timestamp_sec": -1})
+        ).status_code == 400
+
+        with (
+            patch("sidecar.orchestrator.probe_media", new=AsyncMock(return_value=fake_probe())),
+            patch("sidecar.orchestrator.extract_cover", side_effect=fake_extract),
+        ):
+            r_ok = await client.post(route, headers=headers, json={"timestamp_sec": 4.25})
+        assert r_ok.status_code == 200
+        body = r_ok.json()
+        assert body["job"]["cover_timestamp_sec"] == 4.25
+        assert body["job"]["local_cover_path"] == str(cover)
+        assert cover.read_bytes() == b"updated-jpg"
+
+        orch.store.update_job(job["job_id"], status="queued")
+        r_conflict = await client.post(route, headers=headers, json={"timestamp_sec": 3.0})
+        assert r_conflict.status_code == 409
+        assert r_conflict.json()["error"]["code"] == "INVALID_STATE"
+
+        r_missing = await client.post(
+            "/internal/jobs/job_01NOTFOUND/cover",
+            headers=headers,
+            json={"timestamp_sec": 1.0},
+        )
+        assert r_missing.status_code == 404
