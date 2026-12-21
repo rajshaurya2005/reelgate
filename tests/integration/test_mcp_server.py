@@ -208,3 +208,30 @@ async def test_mcp_tools_list_and_call_schemas(orch: Orchestrator) -> None:
             )
             cancel_sc = r_cancel.json()["result"]["structuredContent"]
             assert cancel_sc == {"job_id": job_id, "status": "cancelled", "cancelled": True}
+
+            with patch.object(orch, "_schedule_media_job", return_value=None):
+                r_clip = await client.post(
+                    "/mcp",
+                    headers=headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 10,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "submit_reel",
+                            "arguments": {
+                                "account_id": "acc_01JTESTACCOUNT",
+                                "youtube_url": "https://youtu.be/dQw4w9WgXcQ",
+                                "caption": "Clipped Reel #test",
+                                "idempotency_key": "idem-mcp-clip-01",
+                                "clip_start_sec": 12.5,
+                                "clip_end_sec": 42.5,
+                            },
+                        },
+                    },
+                )
+            clip_sc = r_clip.json()["result"]["structuredContent"]
+            saved_clip = orch.store.get_job(clip_sc["job_id"])
+            assert saved_clip is not None
+            assert saved_clip["clip_start_sec"] == 12.5
+            assert saved_clip["clip_end_sec"] == 42.5

@@ -52,6 +52,8 @@ export interface InternalJob {
   title: string | null;
   caption: string;
   cover_timestamp_sec: number | null;
+  clip_start_sec: number | null;
+  clip_end_sec: number | null;
   force_repost: boolean;
   approval_required: boolean;
   status: JobStatus;

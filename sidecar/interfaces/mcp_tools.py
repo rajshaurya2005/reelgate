@@ -68,6 +68,10 @@ def create_mcp_server(orchestrator: Orchestrator) -> Server:
             if name == "submit_reel":
                 cover_ts = args.get("cover_timestamp_sec")
                 if cover_ts is not None:
+                    if isinstance(cover_ts, bool) or not isinstance(cover_ts, (int, float)):
+                        raise SidecarError(
+                            "INVALID_REQUEST", "cover_timestamp_sec must be a number."
+                        )
                     cover_ts = float(cover_ts)
                     if cover_ts < 0:
                         raise SidecarError("INVALID_REQUEST", "cover_timestamp_sec must be >= 0.")
@@ -77,6 +81,8 @@ def create_mcp_server(orchestrator: Orchestrator) -> Server:
                     caption=args.get("caption", ""),
                     idempotency_key=str(args.get("idempotency_key") or ""),
                     cover_timestamp_sec=cover_ts,
+                    clip_start_sec=args.get("clip_start_sec"),
+                    clip_end_sec=args.get("clip_end_sec"),
                     force_repost=bool(args.get("force_repost", False)),
                 )
                 return ok_result(result)

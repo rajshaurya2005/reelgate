@@ -32,8 +32,10 @@ def compute_request_hash(
     caption: str,
     cover_timestamp_sec: float | None,
     force_repost: bool,
+    clip_start_sec: float | None = None,
+    clip_end_sec: float | None = None,
 ) -> str:
-    canonical = {
+    canonical: dict[str, Any] = {
         "account_id": account_id,
         "video_id": video_id,
         "caption": caption,
@@ -42,6 +44,10 @@ def compute_request_hash(
         ),
         "force_repost": bool(force_repost),
     }
+    if clip_start_sec is not None:
+        canonical["clip_start_sec"] = float(clip_start_sec)
+    if clip_end_sec is not None:
+        canonical["clip_end_sec"] = float(clip_end_sec)
     encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -107,6 +113,8 @@ def to_internal_job(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         "title": d.get("title"),
         "caption": d["caption"],
         "cover_timestamp_sec": d.get("cover_timestamp_sec"),
+        "clip_start_sec": d.get("clip_start_sec"),
+        "clip_end_sec": d.get("clip_end_sec"),
         "force_repost": bool(d["force_repost"]),
         "approval_required": bool(d["approval_required"]),
         "status": d["status"],

@@ -12,6 +12,7 @@ from typing import Any
 from sidecar.core.config import RuntimeConfig
 from sidecar.core.events import EventBus
 from sidecar.db.store import JobStore
+from sidecar.engine.media import compute_clip_download_window
 from sidecar.engine.workspace import ProcessRegistry, WorkspaceManager
 from sidecar.security import SidecarError, redact_text
 
@@ -53,10 +54,19 @@ async def run_media_pipeline(job_id: str, deps: MediaPipelineDeps) -> None:
             if updated:
                 deps.events.publish("job:updated", {"job": updated})
 
+            clip_start_sec = current.get("clip_start_sec")
+            clip_end_sec = current.get("clip_end_sec")
+            download_offset_sec = (
+                compute_clip_download_window(clip_start_sec, clip_end_sec)[2]
+                if clip_start_sec is not None and clip_end_sec is not None
+                else 0.0
+            )
             source_path = await deps.download_video_fn(
                 current["canonical_url"],
                 job_dir,
                 deps.config.ytdlp_path,
+                clip_start_sec=clip_start_sec,
+                clip_end_sec=clip_end_sec,
                 process_registry=deps.process_registry,
                 job_id=job_id,
             )
@@ -72,6 +82,9 @@ async def run_media_pipeline(job_id: str, deps: MediaPipelineDeps) -> None:
                 job_dir,
                 deps.config.ffmpeg_path,
                 deps.config.ffprobe_path,
+                clip_start_sec=clip_start_sec,
+                clip_end_sec=clip_end_sec,
+                download_offset_sec=download_offset_sec,
                 process_registry=deps.process_registry,
                 job_id=job_id,
             )

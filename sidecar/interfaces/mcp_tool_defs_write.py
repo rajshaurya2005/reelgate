@@ -40,7 +40,20 @@ WRITE_TOOLS: list[types.Tool] = [
                 "cover_timestamp_sec": {
                     "type": "number",
                     "minimum": 0,
-                    "description": "Optional cover frame timestamp in seconds.",
+                    "description": (
+                        "Optional cover frame offset in seconds relative to the resulting Reel "
+                        "(0 = start of clip)."
+                    ),
+                },
+                "clip_start_sec": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Optional clip start offset in seconds.",
+                },
+                "clip_end_sec": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Optional clip end offset in seconds.",
                 },
                 "force_repost": {
                     "type": "boolean",

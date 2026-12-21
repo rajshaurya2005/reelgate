@@ -7,24 +7,22 @@ import json
 import logging
 from pathlib import Path
 
+from sidecar.engine.media_filters import build_ffmpeg_transcode_args, needs_transcode
 from sidecar.engine.media_models import ProbeResult
 from sidecar.engine.subprocess_runner import run_subprocess
-from sidecar.engine.url_validation import (
-    ALLOWED_SAMPLE_RATES,
-    MAX_OUTPUT_BYTES,
-    MAX_OUTPUT_HEIGHT,
-    MAX_OUTPUT_WIDTH,
-    evaluate_reel_compatibility,
-)
+from sidecar.engine.url_validation import MAX_OUTPUT_BYTES, evaluate_reel_compatibility
 from sidecar.engine.workspace import ProcessRegistry
 from sidecar.security import SidecarError, redact_text
 
 logger = logging.getLogger("sidecar.media")
 
-_TARGET_SIZE_BYTES_FOR_BITRATE = 85 * 1024 * 1024
 
-
-def parse_ffprobe_output(raw_json: str, file_path: Path) -> ProbeResult:
+def parse_ffprobe_output(
+    raw_json: str,
+    file_path: Path,
+    *,
+    skip_duration_check: bool = False,
+) -> ProbeResult:
     try:
         data = json.loads(raw_json)
     except json.JSONDecodeError as exc:
@@ -52,7 +50,12 @@ def parse_ffprobe_output(raw_json: str, file_path: Path) -> ProbeResult:
 
     size_bytes = int(fmt.get("size") or (file_path.stat().st_size if file_path.exists() else 0))
 
-    compatible, warnings = evaluate_reel_compatibility(duration_sec, width, height)
+    compatible, warnings = evaluate_reel_compatibility(
+        duration_sec,
+        width,
+        height,
+        skip_duration_check=skip_duration_check,
+    )
     if not compatible:
         raise SidecarError("MEDIA_UNSUPPORTED", " ".join(warnings))
 
@@ -72,7 +75,12 @@ def parse_ffprobe_output(raw_json: str, file_path: Path) -> ProbeResult:
     )
 
 
-async def probe_media(file_path: Path, ffprobe_path: str) -> ProbeResult:
+async def probe_media(
+    file_path: Path,
+    ffprobe_path: str,
+    *,
+    skip_duration_check: bool = False,
+) -> ProbeResult:
     args = [
         ffprobe_path,
         "-v",
@@ -91,90 +99,11 @@ async def probe_media(file_path: Path, ffprobe_path: str) -> ProbeResult:
             "MEDIA_UNSUPPORTED",
             f"ffprobe failed: {err_msg or 'unable to inspect media'}",
         )
-    return parse_ffprobe_output(stdout.decode("utf-8", errors="replace"), file_path)
-
-
-def needs_transcode(probe: ProbeResult) -> bool:
-    if probe.container_ext != ".mp4":
-        return True
-    if probe.video_codec != "h264" or probe.pix_fmt != "yuv420p":
-        return True
-    if probe.width > MAX_OUTPUT_WIDTH or probe.height > MAX_OUTPUT_HEIGHT:
-        return True
-    if probe.size_bytes > MAX_OUTPUT_BYTES:
-        return True
-    if probe.has_audio:
-        if probe.audio_codec != "aac":
-            return True
-        if probe.audio_sample_rate not in ALLOWED_SAMPLE_RATES:
-            return True
-    return False
-
-
-def build_ffmpeg_transcode_args(
-    input_path: Path,
-    output_path: Path,
-    probe: ProbeResult,
-    ffmpeg_path: str,
-) -> list[str]:
-    vf_filter = (
-        f"scale=w='min({MAX_OUTPUT_WIDTH},iw)':h='min({MAX_OUTPUT_HEIGHT},ih)'"
-        ":force_original_aspect_ratio=decrease,"
-        "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+    return parse_ffprobe_output(
+        stdout.decode("utf-8", errors="replace"),
+        file_path,
+        skip_duration_check=skip_duration_check,
     )
-    args = [
-        ffmpeg_path,
-        "-y",
-        "-i",
-        str(input_path),
-        "-vf",
-        vf_filter,
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-profile:v",
-        "high",
-        "-level",
-        "4.1",
-        "-preset",
-        "medium",
-    ]
-    if probe.size_bytes > MAX_OUTPUT_BYTES and probe.duration_sec > 0:
-        target_total_kbps = int((_TARGET_SIZE_BYTES_FOR_BITRATE * 8) / probe.duration_sec / 1000)
-        video_kbps = max(500, target_total_kbps - 128)
-        args.extend(
-            [
-                "-b:v",
-                f"{video_kbps}k",
-                "-maxrate",
-                f"{video_kbps}k",
-                "-bufsize",
-                f"{video_kbps * 2}k",
-            ]
-        )
-    else:
-        args.extend(["-crf", "23"])
-
-    if probe.has_audio:
-        target_ar = 44100 if probe.audio_sample_rate == 44100 else 48000
-        args.extend(
-            [
-                "-c:a",
-                "aac",
-                "-profile:a",
-                "aac_low",
-                "-ar",
-                str(target_ar),
-                "-b:a",
-                "128k",
-            ]
-        )
-    else:
-        args.append("-an")
-
-    args.extend(["-movflags", "+faststart", str(output_path)])
-    return args
 
 
 async def prepare_reel_media(
@@ -183,14 +112,26 @@ async def prepare_reel_media(
     ffmpeg_path: str,
     ffprobe_path: str,
     *,
+    clip_start_sec: float | None = None,
+    clip_end_sec: float | None = None,
+    download_offset_sec: float = 0.0,
     process_registry: ProcessRegistry | None = None,
     job_id: str | None = None,
 ) -> tuple[Path, ProbeResult]:
-    probe = await probe_media(source_path, ffprobe_path)
+    is_clipped = clip_start_sec is not None and clip_end_sec is not None
+    probe = await probe_media(source_path, ffprobe_path, skip_duration_check=is_clipped)
     reel_path = dest_dir / "reel.mp4"
 
-    if needs_transcode(probe):
-        args = build_ffmpeg_transcode_args(source_path, reel_path, probe, ffmpeg_path)
+    if needs_transcode(probe, clip_start_sec=clip_start_sec, clip_end_sec=clip_end_sec):
+        args = build_ffmpeg_transcode_args(
+            source_path,
+            reel_path,
+            probe,
+            ffmpeg_path,
+            clip_start_sec=clip_start_sec,
+            clip_end_sec=clip_end_sec,
+            download_offset_sec=download_offset_sec,
+        )
         timeout = 300.0
         action = "transcode"
     else:
@@ -231,6 +172,9 @@ async def prepare_reel_media(
             "MEDIA_UNSUPPORTED",
             f"Prepared video exceeds 100 MB limit ({size_bytes / (1024 * 1024):.1f} MB).",
         )
+
+    if is_clipped:
+        probe = await probe_media(reel_path, ffprobe_path, skip_duration_check=False)
 
     def _cleanup_source() -> None:
         if source_path.resolve() != reel_path.resolve():
@@ -281,3 +225,13 @@ async def extract_cover(
         err_msg = redact_text(stderr.decode("utf-8", errors="replace").strip())
         logger.warning("Cover extraction failed (non-fatal): %s", err_msg)
     return cover_path
+
+
+__all__ = [
+    "build_ffmpeg_transcode_args",
+    "extract_cover",
+    "needs_transcode",
+    "parse_ffprobe_output",
+    "prepare_reel_media",
+    "probe_media",
+]

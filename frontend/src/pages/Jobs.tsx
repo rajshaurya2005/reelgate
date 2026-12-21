@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatClipRange } from "../lib/format";
 import { cancelJob } from "../lib/ipc";
 import type { AccountMeta, InternalJob, JobStatus } from "../types";
 
@@ -157,6 +158,11 @@ export function Jobs({
                     <div className="truncate-cell" title={job.title ?? job.canonical_url}>
                       {job.title || job.video_id}
                     </div>
+                    {formatClipRange(job.clip_start_sec, job.clip_end_sec) && (
+                      <span className="tag mono tiny">
+                        {formatClipRange(job.clip_start_sec, job.clip_end_sec)}
+                      </span>
+                    )}
                   </td>
                   <td>
                     <span className={`pill pill-${job.status}`}>{job.status}</span>

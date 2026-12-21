@@ -6,6 +6,7 @@ import asyncio
 import json
 from pathlib import Path
 
+from sidecar.engine.media_filters import build_download_sections_args
 from sidecar.engine.media_models import VideoMetadata
 from sidecar.engine.subprocess_runner import run_subprocess
 from sidecar.engine.url_validation import (
@@ -83,6 +84,8 @@ async def download_video(
     dest_dir: Path,
     ytdlp_path: str,
     *,
+    clip_start_sec: float | None = None,
+    clip_end_sec: float | None = None,
     process_registry: ProcessRegistry | None = None,
     job_id: str | None = None,
 ) -> Path:
@@ -97,6 +100,7 @@ async def download_video(
         "200M",
         "--socket-timeout",
         "20",
+        *build_download_sections_args(clip_start_sec, clip_end_sec),
         "-f",
         "bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[acodec^=mp4a][ext=m4a]/"
         "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",

@@ -111,6 +111,8 @@ class Orchestrator:
         caption: str,
         idempotency_key: str,
         cover_timestamp_sec: float | None = None,
+        clip_start_sec: Any = None,
+        clip_end_sec: Any = None,
         force_repost: bool = False,
     ) -> dict[str, Any]:
         return await submit_reel_job(
@@ -120,6 +122,8 @@ class Orchestrator:
             caption=caption,
             idempotency_key=idempotency_key,
             cover_timestamp_sec=cover_timestamp_sec,
+            clip_start_sec=clip_start_sec,
+            clip_end_sec=clip_end_sec,
             force_repost=force_repost,
             store=self.store,
             events=self.events,

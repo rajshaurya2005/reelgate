@@ -2,13 +2,52 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import Any
 
 from sidecar.core.events import EventBus
 from sidecar.db.store import JobStore
-from sidecar.engine.media import canonicalize_youtube_url
+from sidecar.engine.media import MAX_DURATION_SEC, MIN_DURATION_SEC, canonicalize_youtube_url
 from sidecar.security import SidecarError, sanitize_caption
+
+
+def _to_finite_float(value: Any, field_name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SidecarError("INVALID_REQUEST", f"{field_name} must be a finite number.")
+    result = float(value)
+    if not math.isfinite(result):
+        raise SidecarError("INVALID_REQUEST", f"{field_name} must be a finite number.")
+    return result
+
+
+def validate_clip_bounds(
+    clip_start_sec: Any,
+    clip_end_sec: Any,
+) -> tuple[float | None, float | None]:
+    if clip_start_sec is None and clip_end_sec is None:
+        return None, None
+    if clip_start_sec is not None and clip_end_sec is None:
+        raise SidecarError(
+            "INVALID_REQUEST",
+            "clip_end_sec is required when clip_start_sec is provided.",
+        )
+    start = 0.0 if clip_start_sec is None else _to_finite_float(clip_start_sec, "clip_start_sec")
+    end = _to_finite_float(clip_end_sec, "clip_end_sec")
+    if start < 0.0:
+        raise SidecarError("INVALID_REQUEST", "clip_start_sec must be >= 0.")
+    if end <= 0.0 or end <= start:
+        raise SidecarError("INVALID_REQUEST", "clip_end_sec must be greater than clip_start_sec.")
+    duration = end - start
+    if duration < MIN_DURATION_SEC or duration > MAX_DURATION_SEC:
+        raise SidecarError(
+            "INVALID_REQUEST",
+            (
+                f"Clip duration {duration:.1f}s must be between "
+                f"{MIN_DURATION_SEC:.0f}s and {MAX_DURATION_SEC:.0f}s."
+            ),
+        )
+    return start, end
 
 
 async def inspect_video_for_mcp(
@@ -42,6 +81,8 @@ async def submit_reel_job(
     caption: str,
     idempotency_key: str,
     cover_timestamp_sec: float | None = None,
+    clip_start_sec: Any = None,
+    clip_end_sec: Any = None,
     force_repost: bool = False,
     store: JobStore,
     events: EventBus,
@@ -54,6 +95,7 @@ async def submit_reel_job(
             "INVALID_REQUEST",
             "idempotency_key must be between 8 and 128 characters.",
         )
+    norm_clip_start, norm_clip_end = validate_clip_bounds(clip_start_sec, clip_end_sec)
     video_id, canonical_url = canonicalize_youtube_url(youtube_url)
     cleaned_caption = sanitize_caption(caption)
     account = store.get_account(account_id)
@@ -88,6 +130,8 @@ async def submit_reel_job(
         canonical_url=canonical_url,
         caption=cleaned_caption,
         cover_timestamp_sec=cover_timestamp_sec,
+        clip_start_sec=norm_clip_start,
+        clip_end_sec=norm_clip_end,
         force_repost=bool(force_repost),
         approval_required=approval_required,
     )

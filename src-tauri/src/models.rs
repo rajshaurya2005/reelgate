@@ -49,6 +49,8 @@ pub struct InternalJob {
     pub title: Option<String>,
     pub caption: String,
     pub cover_timestamp_sec: Option<f64>,
+    pub clip_start_sec: Option<f64>,
+    pub clip_end_sec: Option<f64>,
     pub force_repost: bool,
     pub approval_required: bool,
     pub status: String,

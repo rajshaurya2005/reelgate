@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     title                TEXT,
     caption              TEXT NOT NULL,
     cover_timestamp_sec  REAL,
+    clip_start_sec       REAL,
+    clip_end_sec         REAL,
     force_repost         INTEGER NOT NULL DEFAULT 0 CHECK (force_repost IN (0, 1)),
     approval_required    INTEGER NOT NULL DEFAULT 1 CHECK (approval_required IN (0, 1)),
     status               TEXT NOT NULL
@@ -46,7 +48,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_active_dedup
-    ON jobs(account_id, video_id)
+    ON jobs(account_id, video_id, COALESCE(clip_start_sec, -1.0), COALESCE(clip_end_sec, -1.0))
     WHERE force_repost = 0 AND status NOT IN ('failed', 'rejected', 'cancelled');
 
 CREATE INDEX IF NOT EXISTS idx_jobs_account_status_created
