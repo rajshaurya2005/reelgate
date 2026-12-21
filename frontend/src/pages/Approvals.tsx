@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  formatClipRange,
-  fromDateTimeLocalValue,
-  toDateTimeLocalValue,
-} from "../lib/format";
-import { approveJob, rejectJob, toPreviewUrl } from "../lib/ipc";
+import { ApprovalCard } from "../components/approvals/ApprovalCard";
+import { fromDateTimeLocalValue, toDateTimeLocalValue } from "../lib/format";
+import { approveJob, rejectJob, updateJobCover } from "../lib/ipc";
 import type { AccountMeta, InternalJob } from "../types";
 
 interface Props {
@@ -30,6 +27,8 @@ export function Approvals({
   const [captions, setCaptions] = useState<Record<string, string>>({});
   const [schedules, setSchedules] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [coverBusyId, setCoverBusyId] = useState<string | null>(null);
+  const [coverRevisions, setCoverRevisions] = useState<Record<string, number>>({});
 
   useEffect(() => {
     setCaptions((prev) => {
@@ -108,6 +107,24 @@ export function Approvals({
     }
   };
 
+  const handleUpdateCover = async (job: InternalJob, timestampSec: number) => {
+    setCoverBusyId(job.job_id);
+    try {
+      const updated = await updateJobCover(job.job_id, timestampSec);
+      setCoverRevisions((prev) => ({
+        ...prev,
+        [job.job_id]: (prev[job.job_id] ?? 0) + 1,
+      }));
+      const shown = updated.cover_timestamp_sec ?? timestampSec;
+      onNotice(`Updated cover frame for ${job.job_id} to ${shown.toFixed(2)}s.`);
+      await onRefresh();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCoverBusyId(null);
+    }
+  };
+
   return (
     <div className="page">
       <div className="page-header">
@@ -137,124 +154,28 @@ export function Approvals({
         </div>
       ) : (
         <div className="approval-list">
-          {pending.map((job) => {
-            const videoSrc = toPreviewUrl(job.local_video_path);
-            const coverSrc = toPreviewUrl(job.local_cover_path);
-            const draft = captions[job.job_id] ?? job.caption;
-            const hasAspectWarning =
-              job.reframe_mode === "original" &&
-              job.warnings.some((w) =>
-                w.toLowerCase().includes("aspect") || w.toLowerCase().includes("landscape"),
-              );
-            const overLimit = draft.length > CAPTION_MAX;
-            const busy = busyId === job.job_id;
-            const clipRange = formatClipRange(job.clip_start_sec, job.clip_end_sec);
-            const reframeLabel =
-              job.reframe_mode === "center_crop"
-                ? "9:16 Crop"
-                : job.reframe_mode === "blur_pad"
-                  ? "9:16 Blur Pad"
-                  : null;
-
-            return (
-              <section className="card approval-card" key={job.job_id}>
-                <div className="approval-media">
-                  {videoSrc ? (
-                    <video
-                      src={videoSrc}
-                      poster={coverSrc ?? undefined}
-                      controls
-                      preload="metadata"
-                      className="preview-video"
-                    />
-                  ) : (
-                    <div className="preview-placeholder">
-                      <span>Video preview available inside Tauri desktop app</span>
-                      {job.title && <small className="muted">{job.title}</small>}
-                    </div>
-                  )}
-                </div>
-
-                <div className="approval-body">
-                  <div className="approval-header">
-                    <div>
-                      <strong>{job.title || job.video_id}</strong>
-                      <div className="muted small">{accountLabel(job.account_id)}</div>
-                      {(clipRange || reframeLabel) && (
-                        <div className="tag-row">
-                          {clipRange && <span className="tag mono">{clipRange}</span>}
-                          {reframeLabel && <span className="tag">{reframeLabel}</span>}
-                        </div>
-                      )}
-                    </div>
-                    <code className="mono small">{job.job_id}</code>
-                  </div>
-
-                  {hasAspectWarning && (
-                    <div className="banner banner-warning">
-                      Landscape / non-9:16 video detected. It will upload as-is with warning.
-                    </div>
-                  )}
-
-                  {job.warnings.length > 0 && (
-                    <div className="tag-row">
-                      {job.warnings.map((w, i) => (
-                        <span className="tag tag-warning" key={`${job.job_id}-w-${i}`}>
-                          {w}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <label className="full-width">
-                    <div className="label-row">
-                      <span>Caption</span>
-                      <span className={`small mono ${overLimit ? "error-text" : "muted"}`}>
-                        {draft.length} / {CAPTION_MAX}
-                      </span>
-                    </div>
-                    <textarea
-                      rows={5}
-                      value={draft}
-                      onChange={(e) =>
-                        setCaptions((prev) => ({ ...prev, [job.job_id]: e.target.value }))
-                      }
-                    />
-                  </label>
-
-                  <label className="full-width">
-                    <span className="small muted">Schedule for (optional)</span>
-                    <input
-                      type="datetime-local"
-                      value={schedules[job.job_id] ?? ""}
-                      onChange={(e) =>
-                        setSchedules((prev) => ({ ...prev, [job.job_id]: e.target.value }))
-                      }
-                    />
-                  </label>
-
-                  <div className="button-row">
-                    <button
-                      className="btn btn-primary"
-                      disabled={!serverRunning || busy || overLimit || draft.trim().length === 0}
-                      onClick={() => handleApprove(job)}
-                    >
-                      {(schedules[job.job_id] ?? "").trim()
-                        ? "Approve & Schedule"
-                        : "Approve & Upload"}
-                    </button>
-                    <button
-                      className="btn btn-danger-outline"
-                      disabled={!serverRunning || busy}
-                      onClick={() => handleReject(job)}
-                    >
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              </section>
-            );
-          })}
+          {pending.map((job) => (
+            <ApprovalCard
+              key={job.job_id}
+              job={job}
+              accountLabel={accountLabel(job.account_id)}
+              draft={captions[job.job_id] ?? job.caption}
+              schedule={schedules[job.job_id] ?? ""}
+              serverRunning={serverRunning}
+              busy={busyId === job.job_id}
+              coverBusy={coverBusyId === job.job_id}
+              coverRevision={coverRevisions[job.job_id] ?? 0}
+              onDraftChange={(value) =>
+                setCaptions((prev) => ({ ...prev, [job.job_id]: value }))
+              }
+              onScheduleChange={(value) =>
+                setSchedules((prev) => ({ ...prev, [job.job_id]: value }))
+              }
+              onApprove={() => handleApprove(job)}
+              onReject={() => handleReject(job)}
+              onUpdateCover={(ts) => handleUpdateCover(job, ts)}
+            />
+          ))}
         </div>
       )}
     </div>

@@ -167,6 +167,16 @@ export async function approveJob(
   });
 }
 
+export async function updateJobCover(
+  job_id: string,
+  timestamp_sec: number,
+): Promise<InternalJob> {
+  if (!isTauriRuntime()) {
+    throw new Error("Cover frame selection requires the Tauri desktop host.");
+  }
+  return invoke<InternalJob>("update_job_cover", { job_id, timestamp_sec });
+}
+
 export async function rejectJob(
   job_id: string,
   reason?: string,

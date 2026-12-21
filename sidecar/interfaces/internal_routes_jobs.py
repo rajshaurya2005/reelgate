@@ -68,6 +68,18 @@ def build_job_routes(orchestrator: Orchestrator) -> list[Route]:
         except SidecarError as exc:
             return error_response(exc)
 
+    async def update_job_cover(request: Request) -> JSONResponse:
+        job_id = request.path_params["job_id"]
+        try:
+            body = await read_json_body(request, allow_empty=False)
+        except Exception:
+            return bad_json_response()
+        try:
+            job = await orchestrator.update_job_cover(job_id, body.get("timestamp_sec"))
+            return JSONResponse({"job": job})
+        except SidecarError as exc:
+            return error_response(exc)
+
     async def cancel_job(request: Request) -> JSONResponse:
         job_id = request.path_params["job_id"]
         try:
@@ -80,6 +92,7 @@ def build_job_routes(orchestrator: Orchestrator) -> list[Route]:
         Route("/internal/jobs", list_jobs, methods=["GET"]),
         Route("/internal/jobs/{job_id}", get_job, methods=["GET"]),
         Route("/internal/jobs/{job_id}/approve", approve_job, methods=["POST"]),
+        Route("/internal/jobs/{job_id}/cover", update_job_cover, methods=["POST"]),
         Route("/internal/jobs/{job_id}/reject", reject_job, methods=["POST"]),
         Route("/internal/jobs/{job_id}/cancel", cancel_job, methods=["POST"]),
     ]

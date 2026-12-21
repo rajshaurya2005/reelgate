@@ -21,11 +21,13 @@
 
 ## Key Features
 
-- **Human-in-the-loop approval gate**: Default `approval_required` mode lets you preview Reels, inspect warnings (including non-9:16 notices), edit captions, or reject before publishing.
+- **Human-in-the-loop approval gate**: Default `approval_required` mode lets you preview transcoded Reels, pick a cover frame directly from the video scrubber, inspect warnings (including clip range and 9:16 reframe badges), edit captions, schedule future publishing, or reject before uploading.
+- **YouTube clipping & 9:16 reframing**: Trim highlight clips (`clip_start_sec` / `clip_end_sec`, 3–180s) from long-form YouTube videos via `yt-dlp --download-sections` + frame-accurate `ffmpeg` trimming, and optionally reframe non-9:16 sources to `1080x1920` with `center_crop` or `blur_pad`.
+- **Scheduled publishing**: Queue Reels for future UTC timestamps (`scheduled_for`, up to 30 days ahead) from MCP `submit_reel` or the Approvals dashboard, dispatched by a local sidecar background scheduler that respects per-account cooldowns, daily caps, and auth state.
 - **Encrypted local credential vault**: OS Keychain master DEK protects AES-256-GCM encrypted `vault.bin` (`0600`). MCP clients never see credentials, TOTP seeds, session cookies, or local paths.
 - **Strict loopback MCP server**: Stateless Streamable HTTP on `127.0.0.1:<port>/mcp` (default `38471`) with `Host` → `Origin` → Bearer token → `MCP-Protocol-Version` checks and instant token rotation.
-- **Resilient media & upload pipeline**: HTTPS YouTube allowlist, `yt-dlp` downloads, `ffprobe`/`ffmpeg` H.264/AAC-LC transcoding, isolated `0700` temp workspaces, per-account locks, cooldowns, daily caps, and circuit breaker.
-- **Desktop control plane & zero telemetry**: System tray lifecycle, single-instance lock, live redacted SSE logs, 2FA/checkpoint modal, SHA-256 verified `yt-dlp` updates, and local-only SQLite WAL state (`jobs.db`).
+- **Resilient media & upload pipeline**: HTTPS YouTube allowlist, `yt-dlp` downloads, `ffprobe`/`ffmpeg` H.264/AAC-LC transcoding, isolated `0700` temp workspaces, clip-aware deduplication, per-account locks, cooldowns, daily caps, and circuit breaker.
+- **Desktop control plane & zero telemetry**: System tray lifecycle with focus-gated native OS notifications for new approvals and 2FA/checkpoint challenges, single-instance lock, live redacted SSE logs, 2FA/checkpoint modal, SHA-256 verified `yt-dlp` updates, and local-only SQLite WAL state (`jobs.db`).
 
 ## Quick Start
 
@@ -54,10 +56,10 @@ Endpoint: `http://127.0.0.1:<PORT>/mcp` (default `38471`). All tools return `str
 |---|---|---|---|
 | `list_accounts` | Yes | List accounts with opaque `account_id`, status, posting mode, cooldown, and daily quota. | — |
 | `inspect_video` | Yes | Fetch YouTube metadata, Reel compatibility, warnings, and duplicate accounts without downloading. | `youtube_url` |
-| `submit_reel` | No | Enqueue a Reel job asynchronously and return `job_id` and initial status. | `account_id`, `youtube_url`, `caption`, `idempotency_key`, `cover_timestamp_sec?`, `force_repost?` |
-| `get_job_status` | Yes | Fetch progress, status, Instagram permalink, and sanitized error details for one job. | `job_id` |
-| `list_jobs` | Yes | List recent Reel jobs newest first, optionally filtered by account or status. | `account_id?`, `status?`, `limit?` |
-| `cancel_job` | No (destructive) | Cancel a job before upload begins and delete its temp directory. | `job_id` |
+| `submit_reel` | No | Enqueue a Reel job asynchronously and return `job_id` and initial status. | `account_id`, `youtube_url`, `caption`, `idempotency_key`, `cover_timestamp_sec?`, `clip_start_sec?`, `clip_end_sec?`, `reframe_mode?`, `scheduled_for?`, `force_repost?` |
+| `get_job_status` | Yes | Fetch progress, status (including `scheduled`), `scheduled_for`, Instagram permalink, and sanitized error details for one job. | `job_id` |
+| `list_jobs` | Yes | List recent Reel jobs newest first, optionally filtered by account or status (including `scheduled`). | `account_id?`, `status?`, `limit?` |
+| `cancel_job` | No (destructive) | Cancel a queued, processing, awaiting-approval, or scheduled job before upload begins and delete its temp directory. | `job_id` |
 
 ## Client Config Snippets
 

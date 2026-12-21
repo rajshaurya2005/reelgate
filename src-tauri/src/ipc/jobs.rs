@@ -88,6 +88,28 @@ pub async fn approve_job(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn update_job_cover(
+    state: State<'_, AppState>,
+    job_id: String,
+    timestamp_sec: f64,
+) -> Result<InternalJob, String> {
+    if !timestamp_sec.is_finite() || timestamp_sec < 0.0 {
+        return Err("timestamp_sec must be a finite non-negative number.".to_string());
+    }
+    let body = serde_json::json!({ "timestamp_sec": timestamp_sec });
+    let res: JobWrapper = state
+        .sidecar
+        .request_json(
+            Method::POST,
+            &format!("/internal/jobs/{job_id}/cover"),
+            Some(body),
+        )
+        .await
+        .map_err(err_str)?;
+    Ok(res.job)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn reject_job(
     state: State<'_, AppState>,
     job_id: String,

@@ -57,7 +57,7 @@ def test_tauri_ipc_commands_parity() -> None:
     )
     ts_invokes = set(re.findall(r'invoke(?:<[^>]+>)?\("([a-z0-9_]+)"', ipc_ts))
 
-    assert len(rust_commands) == 23
+    assert len(rust_commands) == 24
     assert rust_commands == tauri_fn_defs
     assert rust_commands == ts_invokes
 

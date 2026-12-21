@@ -83,6 +83,7 @@ pub fn run() {
     let is_quitting_win = is_quitting.clone();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
@@ -202,6 +203,7 @@ pub fn run() {
             ipc::list_jobs,
             ipc::get_job,
             ipc::approve_job,
+            ipc::update_job_cover,
             ipc::reject_job,
             ipc::cancel_job,
             ipc::check_ytdlp_update,
