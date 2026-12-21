@@ -7,6 +7,14 @@ import time
 from pathlib import Path
 from typing import Any
 
+from sidecar.core.approvals import (
+    CoverUpdateDeps,
+    approve_job_action,
+    reject_job_action,
+)
+from sidecar.core.approvals import (
+    update_job_cover as run_update_job_cover,
+)
 from sidecar.core.challenges import resolve_account_challenge, test_account_login
 from sidecar.core.config import RuntimeConfig
 from sidecar.core.events import EventBus, SSELogHandler
@@ -22,14 +30,13 @@ from sidecar.engine.media import (
     get_binary_version,
     inspect_video_metadata,
     prepare_reel_media,
+    probe_media,
 )
 from sidecar.engine.workspace import ProcessRegistry, WorkspaceManager
 from sidecar.security import (
     SECRET_REGISTRY,
     SidecarError,
     constant_time_equals,
-    redact_text,
-    sanitize_caption,
 )
 
 
@@ -52,6 +59,7 @@ class Orchestrator:
 
         self._media_sem = asyncio.Semaphore(max_concurrent_media)
         self._account_locks: dict[str, asyncio.Lock] = {}
+        self._cover_locks: dict[str, asyncio.Lock] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._cancelled_jobs: set[str] = set()
         self._pending_challenges: dict[str, ChallengeInfo] = {}
@@ -170,44 +178,39 @@ class Orchestrator:
         )
 
     async def approve_job(self, job_id: str, caption: str | None = None) -> dict[str, Any]:
-        extra: dict[str, Any] = {"progress_pct": 70, "error_code": None, "error_message": None}
-        if caption is not None:
-            extra["caption"] = sanitize_caption(caption)
-        updated = self.store.transition_job(
+        return await approve_job_action(
             job_id,
-            allowed_from=frozenset({"awaiting_approval"}),
-            to_status="queued",
-            actor="user",
-            event_type="job_approved",
-            extra_fields=extra,
-            conflict_code="INVALID_STATE",
-            conflict_message=f"Job {job_id} is not awaiting approval.",
+            caption=caption,
+            store=self.store,
+            events=self.events,
+            schedule_upload_fn=self._schedule_upload_job,
         )
-        self.events.publish("job:updated", {"job": updated})
-        self._schedule_upload_job(job_id)
-        return updated
 
     async def reject_job(self, job_id: str, reason: str | None = None) -> dict[str, Any]:
-        self._cancelled_jobs.add(job_id)
-        updated = self.store.transition_job(
+        return await reject_job_action(
             job_id,
-            allowed_from=frozenset({"awaiting_approval"}),
-            to_status="rejected",
-            actor="user",
-            event_type="job_rejected",
-            extra_fields={
-                "error_code": "REJECTED_BY_USER",
-                "error_message": redact_text(reason) if reason else "Rejected by user.",
-                "local_video_path": None,
-                "local_cover_path": None,
-            },
-            conflict_code="INVALID_STATE",
-            conflict_message=f"Job {job_id} is not awaiting approval.",
-            audit_details={"reason": redact_text(reason)} if reason else None,
+            reason=reason,
+            store=self.store,
+            workspace=self.workspace,
+            events=self.events,
+            cancelled_jobs=self._cancelled_jobs,
         )
-        self.workspace.cleanup_job_dir(job_id)
-        self.events.publish("job:updated", {"job": updated})
-        return updated
+
+    async def update_job_cover(self, job_id: str, timestamp_sec: Any) -> dict[str, Any]:
+        return await run_update_job_cover(
+            job_id,
+            timestamp_sec,
+            CoverUpdateDeps(
+                config=self.config,
+                store=self.store,
+                workspace=self.workspace,
+                events=self.events,
+                process_registry=self.process_registry,
+                cover_locks=self._cover_locks,
+                probe_media_fn=probe_media,
+                extract_cover_fn=extract_cover,
+            ),
+        )
 
     async def cancel_job(self, job_id: str, *, actor: str = "mcp") -> dict[str, Any]:
         allowed_from = frozenset({"queued", "downloading", "transcoding", "awaiting_approval"})

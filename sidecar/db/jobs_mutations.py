@@ -15,6 +15,7 @@ _UPDATABLE_JOB_FIELDS = frozenset(
     {
         "title",
         "caption",
+        "cover_timestamp_sec",
         "status",
         "progress_pct",
         "warnings",
