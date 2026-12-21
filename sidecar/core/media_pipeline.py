@@ -11,6 +11,7 @@ from typing import Any
 
 from sidecar.core.config import RuntimeConfig
 from sidecar.core.events import EventBus
+from sidecar.core.scheduler import is_future_iso
 from sidecar.db.store import JobStore
 from sidecar.engine.media import compute_clip_download_window
 from sidecar.engine.workspace import ProcessRegistry, WorkspaceManager
@@ -130,6 +131,20 @@ async def run_media_pipeline(job_id: str, deps: MediaPipelineDeps) -> None:
                             "created_at": updated["created_at"],
                         },
                     )
+                return
+
+            if is_future_iso(current.get("scheduled_for")):
+                keep_workspace = True
+                updated = deps.store.update_job(
+                    job_id,
+                    status="scheduled",
+                    progress_pct=70,
+                    warnings=probe.warnings,
+                    local_video_path=str(reel_path),
+                    local_cover_path=cover_str,
+                )
+                if updated:
+                    deps.events.publish("job:updated", {"job": updated})
                 return
 
             keep_workspace = True

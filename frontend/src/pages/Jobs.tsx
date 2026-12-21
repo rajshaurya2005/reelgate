@@ -17,6 +17,7 @@ const ALL_STATUSES: JobStatus[] = [
   "downloading",
   "transcoding",
   "awaiting_approval",
+  "scheduled",
   "uploading",
   "succeeded",
   "failed",
@@ -29,6 +30,7 @@ const CANCELLABLE: Set<JobStatus> = new Set([
   "downloading",
   "transcoding",
   "awaiting_approval",
+  "scheduled",
 ]);
 
 export function Jobs({
@@ -166,6 +168,11 @@ export function Jobs({
                   </td>
                   <td>
                     <span className={`pill pill-${job.status}`}>{job.status}</span>
+                    {job.status === "scheduled" && job.scheduled_for && (
+                      <div className="muted tiny">
+                        {new Date(job.scheduled_for).toLocaleString()}
+                      </div>
+                    )}
                   </td>
                   <td className="progress-cell">
                     <div className="progress-track">

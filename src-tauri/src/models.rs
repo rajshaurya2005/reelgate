@@ -53,6 +53,7 @@ pub struct InternalJob {
     pub clip_end_sec: Option<f64>,
     #[serde(default = "default_reframe_mode")]
     pub reframe_mode: String,
+    pub scheduled_for: Option<String>,
     pub force_repost: bool,
     pub approval_required: bool,
     pub status: String,

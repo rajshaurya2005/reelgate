@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { formatClipRange } from "../lib/format";
+import {
+  formatClipRange,
+  fromDateTimeLocalValue,
+  toDateTimeLocalValue,
+} from "../lib/format";
 import { approveJob, rejectJob, toPreviewUrl } from "../lib/ipc";
 import type { AccountMeta, InternalJob } from "../types";
 
@@ -24,6 +28,7 @@ export function Approvals({
 }: Props) {
   const pending = jobs.filter((j) => j.status === "awaiting_approval");
   const [captions, setCaptions] = useState<Record<string, string>>({});
+  const [schedules, setSchedules] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,6 +37,15 @@ export function Approvals({
       for (const job of pending) {
         if (!(job.job_id in next)) {
           next[job.job_id] = job.caption;
+        }
+      }
+      return next;
+    });
+    setSchedules((prev) => {
+      const next = { ...prev };
+      for (const job of pending) {
+        if (!(job.job_id in next)) {
+          next[job.job_id] = toDateTimeLocalValue(job.scheduled_for);
         }
       }
       return next;
@@ -49,13 +63,30 @@ export function Approvals({
       onError(`Caption must be between 1 and ${CAPTION_MAX} characters.`);
       return;
     }
+    const localSched = schedules[job.job_id] ?? "";
+    let scheduledForArg: string | undefined;
+    if (localSched.trim()) {
+      const iso = fromDateTimeLocalValue(localSched);
+      if (!iso) {
+        onError("Invalid schedule date/time.");
+        return;
+      }
+      scheduledForArg = iso;
+    } else if (job.scheduled_for) {
+      scheduledForArg = "";
+    }
     setBusyId(job.job_id);
     try {
       await approveJob(
         job.job_id,
         caption !== job.caption ? caption : undefined,
+        scheduledForArg,
       );
-      onNotice(`Approved ${job.job_id} — upload started.`);
+      onNotice(
+        scheduledForArg
+          ? `Scheduled ${job.job_id} for ${new Date(scheduledForArg).toLocaleString()}.`
+          : `Approved ${job.job_id} — upload started.`,
+      );
       await onRefresh();
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
@@ -191,13 +222,26 @@ export function Approvals({
                     />
                   </label>
 
+                  <label className="full-width">
+                    <span className="small muted">Schedule for (optional)</span>
+                    <input
+                      type="datetime-local"
+                      value={schedules[job.job_id] ?? ""}
+                      onChange={(e) =>
+                        setSchedules((prev) => ({ ...prev, [job.job_id]: e.target.value }))
+                      }
+                    />
+                  </label>
+
                   <div className="button-row">
                     <button
                       className="btn btn-primary"
                       disabled={!serverRunning || busy || overLimit || draft.trim().length === 0}
                       onClick={() => handleApprove(job)}
                     >
-                      Approve &amp; Upload
+                      {(schedules[job.job_id] ?? "").trim()
+                        ? "Approve & Schedule"
+                        : "Approve & Upload"}
                     </button>
                     <button
                       className="btn btn-danger-outline"

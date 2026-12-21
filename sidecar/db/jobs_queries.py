@@ -68,7 +68,10 @@ class JobsQueryRepository:
             rows = self._db.conn.execute(
                 """
                 SELECT job_id FROM jobs
-                WHERE status IN ('queued', 'downloading', 'transcoding', 'awaiting_approval', 'uploading')
+                WHERE status IN (
+                    'queued', 'downloading', 'transcoding',
+                    'awaiting_approval', 'scheduled', 'uploading'
+                )
                 """
             ).fetchall()
         return {r["job_id"] for r in rows}
@@ -78,9 +81,26 @@ class JobsQueryRepository:
             rows = self._db.conn.execute(
                 """
                 SELECT * FROM jobs
-                WHERE status IN ('queued', 'downloading', 'transcoding', 'awaiting_approval', 'uploading')
+                WHERE status IN (
+                    'queued', 'downloading', 'transcoding',
+                    'awaiting_approval', 'scheduled', 'uploading'
+                )
                 ORDER BY created_at ASC
                 """
+            ).fetchall()
+        return [to_internal_job(r) for r in rows]
+
+    def list_due_scheduled_jobs(self, now_iso: str) -> list[dict[str, Any]]:
+        with self._db.lock:
+            rows = self._db.conn.execute(
+                """
+                SELECT * FROM jobs
+                WHERE status = 'scheduled'
+                  AND scheduled_for IS NOT NULL
+                  AND scheduled_for <= ?
+                ORDER BY scheduled_for ASC
+                """,
+                (now_iso,),
             ).fetchall()
         return [to_internal_job(r) for r in rows]
 

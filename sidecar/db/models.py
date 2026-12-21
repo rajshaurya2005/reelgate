@@ -17,7 +17,7 @@ TERMINAL_JOB_STATUSES = frozenset({"succeeded", "failed", "rejected", "cancelled
 DEDUP_IGNORED_STATUSES = frozenset({"failed", "rejected", "cancelled"})
 NON_CANCELLABLE_STATUSES = frozenset({"uploading", "succeeded", "failed", "rejected", "cancelled"})
 ACTIVE_JOB_STATUSES = frozenset(
-    {"queued", "downloading", "transcoding", "awaiting_approval", "uploading"}
+    {"queued", "downloading", "transcoding", "awaiting_approval", "scheduled", "uploading"}
 )
 VALID_ACCOUNT_STATUSES = frozenset(
     {"ready", "needs_auth", "challenge_required", "rate_limited", "disabled"}
@@ -36,6 +36,7 @@ def compute_request_hash(
     clip_start_sec: float | None = None,
     clip_end_sec: float | None = None,
     reframe_mode: str = "original",
+    scheduled_for: str | None = None,
 ) -> str:
     canonical: dict[str, Any] = {
         "account_id": account_id,
@@ -52,6 +53,8 @@ def compute_request_hash(
         canonical["clip_end_sec"] = float(clip_end_sec)
     if reframe_mode and reframe_mode != "original":
         canonical["reframe_mode"] = reframe_mode
+    if scheduled_for is not None:
+        canonical["scheduled_for"] = str(scheduled_for)
     encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -120,6 +123,7 @@ def to_internal_job(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         "clip_start_sec": d.get("clip_start_sec"),
         "clip_end_sec": d.get("clip_end_sec"),
         "reframe_mode": d.get("reframe_mode") or "original",
+        "scheduled_for": d.get("scheduled_for"),
         "force_repost": bool(d["force_repost"]),
         "approval_required": bool(d["approval_required"]),
         "status": d["status"],
@@ -143,6 +147,7 @@ def to_mcp_job_status(job: dict[str, Any]) -> dict[str, Any]:
         "canonical_url": job["canonical_url"],
         "status": job["status"],
         "progress_pct": int(job["progress_pct"]),
+        "scheduled_for": job.get("scheduled_for"),
         "ig_media_id": job.get("ig_media_id"),
         "ig_permalink": job.get("ig_permalink"),
         "error_code": job.get("error_code"),

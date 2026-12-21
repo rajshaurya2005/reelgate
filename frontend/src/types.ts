@@ -14,6 +14,7 @@ export type JobStatus =
   | "downloading"
   | "transcoding"
   | "awaiting_approval"
+  | "scheduled"
   | "uploading"
   | "succeeded"
   | "failed"
@@ -57,6 +58,7 @@ export interface InternalJob {
   clip_start_sec: number | null;
   clip_end_sec: number | null;
   reframe_mode: ReframeMode;
+  scheduled_for: string | null;
   force_repost: boolean;
   approval_required: boolean;
   status: JobStatus;

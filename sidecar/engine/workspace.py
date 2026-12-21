@@ -9,7 +9,6 @@ import re
 import shutil
 import signal
 import threading
-import time
 from pathlib import Path
 
 from sidecar.security import SidecarError
@@ -92,7 +91,6 @@ class WorkspaceManager:
     ) -> list[str]:
         """Remove non-active job_* dirs and stale orphaned dirs on startup."""
         removed: list[str] = []
-        now = time.time()
         if not self.root.exists():
             return removed
         for entry in list(self.root.iterdir()):
@@ -105,11 +103,7 @@ class WorkspaceManager:
             if not self.is_within_root(entry):
                 logger.warning("Skipping path outside workspace root: %s", entry.name)
                 continue
-            try:
-                age_sec = now - entry.stat().st_mtime
-            except OSError:
-                age_sec = 0.0
-            if entry.name not in active_job_ids or age_sec > max_age_sec:
+            if entry.name not in active_job_ids:
                 shutil.rmtree(entry, ignore_errors=True)
                 removed.append(entry.name)
         if removed:

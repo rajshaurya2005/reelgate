@@ -61,6 +61,14 @@ WRITE_TOOLS: list[types.Tool] = [
                     "default": "original",
                     "description": "Aspect-ratio framing mode for the output Reel.",
                 },
+                "scheduled_for": {
+                    "type": ["string", "null"],
+                    "format": "date-time",
+                    "description": (
+                        "Optional future RFC3339/ISO-8601 UTC timestamp (within 30 days) "
+                        "to schedule upload instead of publishing immediately."
+                    ),
+                },
                 "force_repost": {
                     "type": "boolean",
                     "default": False,

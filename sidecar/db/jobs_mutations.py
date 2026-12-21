@@ -23,6 +23,7 @@ _UPDATABLE_JOB_FIELDS = frozenset(
         "status",
         "progress_pct",
         "warnings",
+        "scheduled_for",
         "local_video_path",
         "local_cover_path",
         "ig_media_id",
@@ -53,20 +54,22 @@ class JobsMutationRepository:
         clip_start_sec: float | None = None,
         clip_end_sec: float | None = None,
         reframe_mode: str = "original",
+        scheduled_for: str | None = None,
     ) -> tuple[dict[str, Any], bool]:
         norm_start = None if clip_start_sec is None else float(clip_start_sec)
         norm_end = None if clip_end_sec is None else float(clip_end_sec)
         if reframe_mode not in VALID_REFRAME_MODES:
             raise SidecarError("INVALID_REQUEST", f"Invalid reframe_mode: {reframe_mode}")
         req_hash = compute_request_hash(
-            account_id=account_id,
-            video_id=video_id,
-            caption=caption,
-            cover_timestamp_sec=cover_timestamp_sec,
-            force_repost=force_repost,
-            clip_start_sec=norm_start,
-            clip_end_sec=norm_end,
-            reframe_mode=reframe_mode,
+            account_id,
+            video_id,
+            caption,
+            cover_timestamp_sec,
+            force_repost,
+            norm_start,
+            norm_end,
+            reframe_mode,
+            scheduled_for,
         )
         now = utc_now_iso()
         job_id = new_id("job")
@@ -118,10 +121,10 @@ class JobsMutationRepository:
                     INSERT INTO jobs (
                         job_id, account_id, idempotency_key, request_hash,
                         video_id, canonical_url, title, caption, cover_timestamp_sec,
-                        clip_start_sec, clip_end_sec, reframe_mode,
+                        clip_start_sec, clip_end_sec, reframe_mode, scheduled_for,
                         force_repost, approval_required, status, progress_pct,
                         warnings_json, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, '[]', ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, '[]', ?, ?)
                     """,
                     (
                         job_id,
@@ -136,6 +139,7 @@ class JobsMutationRepository:
                         norm_start,
                         norm_end,
                         reframe_mode,
+                        scheduled_for,
                         1 if force_repost else 0,
                         1 if approval_required else 0,
                         now,

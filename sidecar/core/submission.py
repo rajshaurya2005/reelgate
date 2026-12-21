@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from sidecar.core.events import EventBus
+from sidecar.core.scheduler import validate_scheduled_for
 from sidecar.db.store import VALID_REFRAME_MODES, JobStore
 from sidecar.engine.media import MAX_DURATION_SEC, MIN_DURATION_SEC, canonicalize_youtube_url
 from sidecar.security import SidecarError, sanitize_caption
@@ -95,6 +96,7 @@ async def submit_reel_job(
     clip_start_sec: Any = None,
     clip_end_sec: Any = None,
     reframe_mode: Any = None,
+    scheduled_for: Any = None,
     force_repost: bool = False,
     store: JobStore,
     events: EventBus,
@@ -109,6 +111,7 @@ async def submit_reel_job(
         )
     norm_clip_start, norm_clip_end = validate_clip_bounds(clip_start_sec, clip_end_sec)
     norm_reframe_mode = validate_reframe_mode(reframe_mode)
+    norm_scheduled_for = validate_scheduled_for(scheduled_for)
     video_id, canonical_url = canonicalize_youtube_url(youtube_url)
     cleaned_caption = sanitize_caption(caption)
     account = store.get_account(account_id)
@@ -127,14 +130,15 @@ async def submit_reel_job(
             ),
             http_status=409,
         )
-    allowed, retry_after = store.check_rate_limit(account_id)
-    if not allowed:
-        raise SidecarError(
-            "RATE_LIMITED",
-            f"Account '{account_id}' is rate-limited or reached its daily cap.",
-            retry_after_sec=retry_after,
-            http_status=429,
-        )
+    if norm_scheduled_for is None:
+        allowed, retry_after = store.check_rate_limit(account_id)
+        if not allowed:
+            raise SidecarError(
+                "RATE_LIMITED",
+                f"Account '{account_id}' is rate-limited or reached its daily cap.",
+                retry_after_sec=retry_after,
+                http_status=429,
+            )
     approval_required = (account["posting_mode"] == "approval_required") or bool(force_repost)
     job, deduplicated = store.create_or_dedup_job(
         account_id=account_id,
@@ -146,6 +150,7 @@ async def submit_reel_job(
         clip_start_sec=norm_clip_start,
         clip_end_sec=norm_clip_end,
         reframe_mode=norm_reframe_mode,
+        scheduled_for=norm_scheduled_for,
         force_repost=bool(force_repost),
         approval_required=approval_required,
     )

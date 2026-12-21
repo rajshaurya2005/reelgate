@@ -12,6 +12,12 @@ from sidecar.core.config import RuntimeConfig
 from sidecar.core.events import EventBus, SSELogHandler
 from sidecar.core.lifecycle import drain_and_shutdown
 from sidecar.core.media_pipeline import MediaPipelineDeps, run_media_pipeline
+from sidecar.core.scheduler import (
+    DEFAULT_POLL_INTERVAL_SEC,
+    JobScheduler,
+    approve_job_workflow,
+    reject_job_workflow,
+)
 from sidecar.core.submission import inspect_video_for_mcp, submit_reel_job
 from sidecar.core.upload_pipeline import UploadPipelineDeps, run_upload_job
 from sidecar.db.store import NON_CANCELLABLE_STATUSES, JobStore
@@ -29,7 +35,6 @@ from sidecar.security import (
     SidecarError,
     constant_time_equals,
     redact_text,
-    sanitize_caption,
 )
 
 
@@ -42,6 +47,7 @@ class Orchestrator:
         ig_engine: InstagramEngine,
         *,
         max_concurrent_media: int = 2,
+        poll_interval_sec: float = DEFAULT_POLL_INTERVAL_SEC,
     ) -> None:
         self.config = config
         self.store = store
@@ -62,6 +68,13 @@ class Orchestrator:
         self._started_at: float = 0.0
         self.ytdlp_version: str | None = None
         self.ffmpeg_version: str | None = None
+        self._scheduler = JobScheduler(
+            store=self.store,
+            workspace=self.workspace,
+            events=self.events,
+            schedule_upload_fn=self._schedule_upload_job,
+            poll_interval_sec=poll_interval_sec,
+        )
 
     def set_mcp_token(self, token: str) -> None:
         if self._mcp_token:
@@ -86,6 +99,7 @@ class Orchestrator:
         self.workspace.sweep_orphans(self.store.list_active_job_ids())
         self.ytdlp_version = await get_binary_version(self.config.ytdlp_path, "--version")
         self.ffmpeg_version = await get_binary_version(self.config.ffmpeg_path, "-version")
+        self._scheduler.start()
 
     @property
     def uptime_sec(self) -> float:
@@ -114,6 +128,7 @@ class Orchestrator:
         clip_start_sec: Any = None,
         clip_end_sec: Any = None,
         reframe_mode: Any = None,
+        scheduled_for: Any = None,
         force_repost: bool = False,
     ) -> dict[str, Any]:
         return await submit_reel_job(
@@ -126,6 +141,7 @@ class Orchestrator:
             clip_start_sec=clip_start_sec,
             clip_end_sec=clip_end_sec,
             reframe_mode=reframe_mode,
+            scheduled_for=scheduled_for,
             force_repost=force_repost,
             store=self.store,
             events=self.events,
@@ -175,48 +191,33 @@ class Orchestrator:
             ),
         )
 
-    async def approve_job(self, job_id: str, caption: str | None = None) -> dict[str, Any]:
-        extra: dict[str, Any] = {"progress_pct": 70, "error_code": None, "error_message": None}
-        if caption is not None:
-            extra["caption"] = sanitize_caption(caption)
-        updated = self.store.transition_job(
+    async def approve_job(
+        self, job_id: str, caption: str | None = None, scheduled_for: Any = None
+    ) -> dict[str, Any]:
+        return await approve_job_workflow(
             job_id,
-            allowed_from=frozenset({"awaiting_approval"}),
-            to_status="queued",
-            actor="user",
-            event_type="job_approved",
-            extra_fields=extra,
-            conflict_code="INVALID_STATE",
-            conflict_message=f"Job {job_id} is not awaiting approval.",
+            caption=caption,
+            scheduled_for=scheduled_for,
+            store=self.store,
+            events=self.events,
+            schedule_upload_fn=self._schedule_upload_job,
         )
-        self.events.publish("job:updated", {"job": updated})
-        self._schedule_upload_job(job_id)
-        return updated
 
     async def reject_job(self, job_id: str, reason: str | None = None) -> dict[str, Any]:
-        self._cancelled_jobs.add(job_id)
-        updated = self.store.transition_job(
+        return await reject_job_workflow(
             job_id,
-            allowed_from=frozenset({"awaiting_approval"}),
-            to_status="rejected",
-            actor="user",
-            event_type="job_rejected",
-            extra_fields={
-                "error_code": "REJECTED_BY_USER",
-                "error_message": redact_text(reason) if reason else "Rejected by user.",
-                "local_video_path": None,
-                "local_cover_path": None,
-            },
-            conflict_code="INVALID_STATE",
-            conflict_message=f"Job {job_id} is not awaiting approval.",
-            audit_details={"reason": redact_text(reason)} if reason else None,
+            reason=reason,
+            store=self.store,
+            workspace=self.workspace,
+            events=self.events,
+            cancelled_jobs=self._cancelled_jobs,
+            redact_fn=redact_text,
         )
-        self.workspace.cleanup_job_dir(job_id)
-        self.events.publish("job:updated", {"job": updated})
-        return updated
 
     async def cancel_job(self, job_id: str, *, actor: str = "mcp") -> dict[str, Any]:
-        allowed_from = frozenset({"queued", "downloading", "transcoding", "awaiting_approval"})
+        allowed_from = frozenset(
+            {"queued", "downloading", "transcoding", "awaiting_approval", "scheduled"}
+        )
         updated = self.store.transition_job(
             job_id,
             allowed_from=allowed_from,
@@ -283,6 +284,7 @@ class Orchestrator:
             return 0
         self._shutting_down = True
         self._accepting_mcp = False
+        await self._scheduler.stop()
         return await drain_and_shutdown(
             store=self.store,
             workspace=self.workspace,

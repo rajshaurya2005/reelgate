@@ -62,10 +62,10 @@ pub fn list_accounts(db_path: &Path) -> Result<Vec<AccountMeta>, DbError> {
 }
 
 fn map_job_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<InternalJob> {
-    let warnings_json: String = row.get(15)?;
+    let warnings_json: String = row.get(16)?;
     let warnings: Vec<String> = serde_json::from_str(&warnings_json).unwrap_or_default();
-    let force_repost_int: i64 = row.get(11)?;
-    let approval_required_int: i64 = row.get(12)?;
+    let force_repost_int: i64 = row.get(12)?;
+    let approval_required_int: i64 = row.get(13)?;
     Ok(InternalJob {
         job_id: row.get(0)?,
         account_id: row.get(1)?,
@@ -78,19 +78,20 @@ fn map_job_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<InternalJob> {
         clip_start_sec: row.get(8)?,
         clip_end_sec: row.get(9)?,
         reframe_mode: row.get(10)?,
+        scheduled_for: row.get(11)?,
         force_repost: force_repost_int != 0,
         approval_required: approval_required_int != 0,
-        status: row.get(13)?,
-        progress_pct: row.get(14)?,
+        status: row.get(14)?,
+        progress_pct: row.get(15)?,
         warnings,
-        local_video_path: row.get(16)?,
-        local_cover_path: row.get(17)?,
-        ig_media_id: row.get(18)?,
-        ig_permalink: row.get(19)?,
-        error_code: row.get(20)?,
-        error_message: row.get(21)?,
-        created_at: row.get(22)?,
-        updated_at: row.get(23)?,
+        local_video_path: row.get(17)?,
+        local_cover_path: row.get(18)?,
+        ig_media_id: row.get(19)?,
+        ig_permalink: row.get(20)?,
+        error_code: row.get(21)?,
+        error_message: row.get(22)?,
+        created_at: row.get(23)?,
+        updated_at: row.get(24)?,
     })
 }
 
@@ -123,7 +124,7 @@ pub fn list_jobs(
         "SELECT
             job_id, account_id, idempotency_key, video_id, canonical_url,
             title, caption, cover_timestamp_sec, clip_start_sec, clip_end_sec,
-            reframe_mode, force_repost, approval_required,
+            reframe_mode, scheduled_for, force_repost, approval_required,
             status, progress_pct, warnings_json, local_video_path, local_cover_path,
             ig_media_id, ig_permalink, error_code, error_message, created_at, updated_at
          FROM jobs
@@ -155,7 +156,7 @@ pub fn get_job(db_path: &Path, job_id: &str) -> Result<Option<InternalJob>, DbEr
         "SELECT
             job_id, account_id, idempotency_key, video_id, canonical_url,
             title, caption, cover_timestamp_sec, clip_start_sec, clip_end_sec,
-            reframe_mode, force_repost, approval_required,
+            reframe_mode, scheduled_for, force_repost, approval_required,
             status, progress_pct, warnings_json, local_video_path, local_cover_path,
             ig_media_id, ig_permalink, error_code, error_message, created_at, updated_at
          FROM jobs

@@ -116,6 +116,9 @@ class JobStore:
     def list_in_flight_jobs(self) -> list[dict[str, Any]]:
         return self._job_queries.list_in_flight_jobs()
 
+    def list_due_scheduled_jobs(self, now_iso: str) -> list[dict[str, Any]]:
+        return self._job_queries.list_due_scheduled_jobs(now_iso)
+
     def count_active_jobs(self) -> int:
         return self._job_queries.count_active_jobs()
 

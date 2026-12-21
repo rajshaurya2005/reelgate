@@ -29,12 +29,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     clip_end_sec         REAL,
     reframe_mode         TEXT NOT NULL DEFAULT 'original'
                          CHECK (reframe_mode IN ('original', 'center_crop', 'blur_pad')),
+    scheduled_for        TEXT,
     force_repost         INTEGER NOT NULL DEFAULT 0 CHECK (force_repost IN (0, 1)),
     approval_required    INTEGER NOT NULL DEFAULT 1 CHECK (approval_required IN (0, 1)),
     status               TEXT NOT NULL
                          CHECK (status IN (
                              'queued', 'downloading', 'transcoding',
-                             'awaiting_approval', 'uploading',
+                             'awaiting_approval', 'scheduled', 'uploading',
                              'succeeded', 'failed', 'rejected', 'cancelled'
                          )),
     progress_pct         INTEGER NOT NULL DEFAULT 0 CHECK (progress_pct BETWEEN 0 AND 100),
@@ -58,6 +59,9 @@ CREATE INDEX IF NOT EXISTS idx_jobs_account_status_created
 
 CREATE INDEX IF NOT EXISTS idx_jobs_status_created
     ON jobs(status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_scheduled_due
+    ON jobs(scheduled_for ASC) WHERE status = 'scheduled';
 
 CREATE TABLE IF NOT EXISTS rate_limits (
     account_id           TEXT PRIMARY KEY REFERENCES accounts_meta(account_id) ON DELETE CASCADE,

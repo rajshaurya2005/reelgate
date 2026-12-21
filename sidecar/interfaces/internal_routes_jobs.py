@@ -47,7 +47,11 @@ def build_job_routes(orchestrator: Orchestrator) -> list[Route]:
         except Exception:
             return bad_json_response()
         try:
-            job = await orchestrator.approve_job(job_id, caption=body.get("caption"))
+            job = await orchestrator.approve_job(
+                job_id,
+                caption=body.get("caption"),
+                scheduled_for=body.get("scheduled_for"),
+            )
             return JSONResponse({"job": job})
         except SidecarError as exc:
             return error_response(exc)

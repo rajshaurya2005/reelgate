@@ -30,3 +30,19 @@ export function formatClipRange(
   }
   return `${formatTimeSec(startSec)}–${formatTimeSec(endSec)}`;
 }
+
+export function toDateTimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
+export function fromDateTimeLocalValue(localVal: string): string | null {
+  const trimmed = localVal.trim();
+  if (!trimmed) return null;
+  const dt = new Date(trimmed);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt.toISOString();
+}

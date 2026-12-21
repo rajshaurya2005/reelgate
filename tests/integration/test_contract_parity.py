@@ -177,6 +177,7 @@ def test_events_and_sqlite_schema_parity() -> None:
         "clip_start_sec",
         "clip_end_sec",
         "reframe_mode",
+        "scheduled_for",
         "force_repost",
         "approval_required",
         "status",

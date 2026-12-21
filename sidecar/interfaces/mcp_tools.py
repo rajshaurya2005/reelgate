@@ -84,6 +84,7 @@ def create_mcp_server(orchestrator: Orchestrator) -> Server:
                     clip_start_sec=args.get("clip_start_sec"),
                     clip_end_sec=args.get("clip_end_sec"),
                     reframe_mode=args.get("reframe_mode"),
+                    scheduled_for=args.get("scheduled_for"),
                     force_repost=bool(args.get("force_repost", False)),
                 )
                 return ok_result(result)
