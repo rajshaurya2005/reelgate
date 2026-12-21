@@ -55,6 +55,12 @@ WRITE_TOOLS: list[types.Tool] = [
                     "exclusiveMinimum": 0,
                     "description": "Optional clip end offset in seconds.",
                 },
+                "reframe_mode": {
+                    "type": "string",
+                    "enum": ["original", "center_crop", "blur_pad"],
+                    "default": "original",
+                    "description": "Aspect-ratio framing mode for the output Reel.",
+                },
                 "force_repost": {
                     "type": "boolean",
                     "default": False,

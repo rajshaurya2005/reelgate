@@ -6,6 +6,7 @@ from sidecar.engine.media_filters import (
     build_download_sections_args,
     build_trim_args,
     compute_clip_download_window,
+    filter_reframe_warnings,
 )
 from sidecar.engine.media_models import ProbeResult, VideoMetadata
 from sidecar.engine.media_transcode import (
@@ -60,6 +61,7 @@ __all__ = [
     "download_video",
     "evaluate_reel_compatibility",
     "extract_cover",
+    "filter_reframe_warnings",
     "format_aspect_ratio",
     "get_binary_version",
     "inspect_video_metadata",

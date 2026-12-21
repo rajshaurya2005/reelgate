@@ -7,7 +7,11 @@ import json
 import logging
 from pathlib import Path
 
-from sidecar.engine.media_filters import build_ffmpeg_transcode_args, needs_transcode
+from sidecar.engine.media_filters import (
+    build_ffmpeg_transcode_args,
+    filter_reframe_warnings,
+    needs_transcode,
+)
 from sidecar.engine.media_models import ProbeResult
 from sidecar.engine.subprocess_runner import run_subprocess
 from sidecar.engine.url_validation import MAX_OUTPUT_BYTES, evaluate_reel_compatibility
@@ -115,6 +119,7 @@ async def prepare_reel_media(
     clip_start_sec: float | None = None,
     clip_end_sec: float | None = None,
     download_offset_sec: float = 0.0,
+    reframe_mode: str = "original",
     process_registry: ProcessRegistry | None = None,
     job_id: str | None = None,
 ) -> tuple[Path, ProbeResult]:
@@ -122,7 +127,12 @@ async def prepare_reel_media(
     probe = await probe_media(source_path, ffprobe_path, skip_duration_check=is_clipped)
     reel_path = dest_dir / "reel.mp4"
 
-    if needs_transcode(probe, clip_start_sec=clip_start_sec, clip_end_sec=clip_end_sec):
+    if needs_transcode(
+        probe,
+        clip_start_sec=clip_start_sec,
+        clip_end_sec=clip_end_sec,
+        reframe_mode=reframe_mode,
+    ):
         args = build_ffmpeg_transcode_args(
             source_path,
             reel_path,
@@ -131,6 +141,7 @@ async def prepare_reel_media(
             clip_start_sec=clip_start_sec,
             clip_end_sec=clip_end_sec,
             download_offset_sec=download_offset_sec,
+            reframe_mode=reframe_mode,
         )
         timeout = 300.0
         action = "transcode"
@@ -175,6 +186,7 @@ async def prepare_reel_media(
 
     if is_clipped:
         probe = await probe_media(reel_path, ffprobe_path, skip_duration_check=False)
+    probe.warnings = filter_reframe_warnings(probe.warnings, reframe_mode)
 
     def _cleanup_source() -> None:
         if source_path.resolve() != reel_path.resolve():

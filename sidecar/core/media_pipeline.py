@@ -85,6 +85,7 @@ async def run_media_pipeline(job_id: str, deps: MediaPipelineDeps) -> None:
                 clip_start_sec=clip_start_sec,
                 clip_end_sec=clip_end_sec,
                 download_offset_sec=download_offset_sec,
+                reframe_mode=current.get("reframe_mode") or "original",
                 process_registry=deps.process_registry,
                 job_id=job_id,
             )

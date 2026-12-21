@@ -33,6 +33,11 @@ def _ensure_clip_columns(conn: sqlite3.Connection, cols: set[str]) -> None:
         conn.execute("ALTER TABLE jobs ADD COLUMN clip_end_sec REAL")
 
 
+def _ensure_reframe_mode_column(conn: sqlite3.Connection, cols: set[str]) -> None:
+    if "reframe_mode" not in cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN reframe_mode TEXT NOT NULL DEFAULT 'original'")
+
+
 def _ensure_clip_aware_dedup_index(conn: sqlite3.Connection) -> None:
     index_sql = _get_index_sql(conn, "idx_jobs_active_dedup")
     if index_sql is None or "clip_start_sec" not in index_sql:
@@ -51,4 +56,5 @@ def run_migrations(conn: sqlite3.Connection) -> None:
         return
     cols = _get_table_columns(conn, "jobs")
     _ensure_clip_columns(conn, cols)
+    _ensure_reframe_mode_column(conn, cols)
     _ensure_clip_aware_dedup_index(conn)

@@ -23,6 +23,7 @@ VALID_ACCOUNT_STATUSES = frozenset(
     {"ready", "needs_auth", "challenge_required", "rate_limited", "disabled"}
 )
 VALID_POSTING_MODES = frozenset({"approval_required", "auto_post"})
+VALID_REFRAME_MODES = frozenset({"original", "center_crop", "blur_pad"})
 VALID_JOB_STATUSES = ACTIVE_JOB_STATUSES | TERMINAL_JOB_STATUSES
 
 
@@ -34,6 +35,7 @@ def compute_request_hash(
     force_repost: bool,
     clip_start_sec: float | None = None,
     clip_end_sec: float | None = None,
+    reframe_mode: str = "original",
 ) -> str:
     canonical: dict[str, Any] = {
         "account_id": account_id,
@@ -48,6 +50,8 @@ def compute_request_hash(
         canonical["clip_start_sec"] = float(clip_start_sec)
     if clip_end_sec is not None:
         canonical["clip_end_sec"] = float(clip_end_sec)
+    if reframe_mode and reframe_mode != "original":
+        canonical["reframe_mode"] = reframe_mode
     encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -115,6 +119,7 @@ def to_internal_job(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         "cover_timestamp_sec": d.get("cover_timestamp_sec"),
         "clip_start_sec": d.get("clip_start_sec"),
         "clip_end_sec": d.get("clip_end_sec"),
+        "reframe_mode": d.get("reframe_mode") or "original",
         "force_repost": bool(d["force_repost"]),
         "approval_required": bool(d["approval_required"]),
         "status": d["status"],

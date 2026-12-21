@@ -8,13 +8,16 @@ from pathlib import Path
 
 import pytest
 
+from sidecar.core.submission import validate_reframe_mode
 from sidecar.engine.media import (
     build_ffmpeg_transcode_args,
     canonicalize_youtube_url,
+    filter_reframe_warnings,
     needs_transcode,
     parse_ffprobe_output,
     parse_ytdlp_metadata,
 )
+from sidecar.engine.media_models import ProbeResult
 from sidecar.engine.workspace import ProcessRegistry, WorkspaceManager
 from sidecar.security import SidecarError
 
@@ -211,3 +214,84 @@ async def test_process_registry_kills_process_group() -> None:
     assert reg.kill_job("job_01JKILLTEST12345") is True
     rc = await asyncio.wait_for(proc.wait(), timeout=3.0)
     assert rc != 0
+
+
+def test_reframe_modes_transcode_args_and_warning_suppression(tmp_path: Path) -> None:
+    assert validate_reframe_mode(None) == "original"
+    assert validate_reframe_mode("original") == "original"
+    assert validate_reframe_mode("center_crop") == "center_crop"
+    assert validate_reframe_mode("blur_pad") == "blur_pad"
+    with pytest.raises(SidecarError) as exc:
+        validate_reframe_mode("stretch")
+    assert exc.value.code == "INVALID_REQUEST"
+
+    probe_audio = ProbeResult(
+        duration_sec=20.0,
+        width=1080,
+        height=608,
+        video_codec="h264",
+        pix_fmt="yuv420p",
+        video_profile="high",
+        has_audio=True,
+        audio_codec="aac",
+        audio_sample_rate=48000,
+        size_bytes=5_000_000,
+        container_ext=".mp4",
+        warnings=["Video is non-9:16 (1080x608, 16:9); it will be uploaded as-is."],
+    )
+    probe_silent = ProbeResult(
+        duration_sec=20.0,
+        width=1920,
+        height=1080,
+        video_codec="h264",
+        pix_fmt="yuv420p",
+        video_profile="high",
+        has_audio=False,
+        audio_codec="",
+        audio_sample_rate=0,
+        size_bytes=5_000_000,
+        container_ext=".mp4",
+    )
+    assert needs_transcode(probe_audio, reframe_mode="original") is False
+    assert needs_transcode(probe_audio, reframe_mode="center_crop") is True
+    assert needs_transcode(probe_audio, reframe_mode="blur_pad") is True
+
+    src = tmp_path / "source.mp4"
+    out = tmp_path / "reel.mp4"
+    orig_args = build_ffmpeg_transcode_args(
+        src, out, probe_audio, "ffmpeg", reframe_mode="original"
+    )
+    assert "-vf" in orig_args
+    assert "crop=" not in " ".join(orig_args)
+    assert "-filter_complex" not in orig_args
+
+    crop_args = build_ffmpeg_transcode_args(
+        src, out, probe_audio, "ffmpeg", reframe_mode="center_crop"
+    )
+    assert (
+        crop_args[crop_args.index("-vf") + 1]
+        == "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+    )
+
+    blur_audio_args = build_ffmpeg_transcode_args(
+        src, out, probe_audio, "ffmpeg", reframe_mode="blur_pad"
+    )
+    assert "-filter_complex" in blur_audio_args
+    fc = blur_audio_args[blur_audio_args.index("-filter_complex") + 1]
+    assert "[0:v]split=2[bg][fg]" in fc
+    assert "boxblur=20:5" in fc
+    assert "overlay=(W-w)/2:(H-h)/2,setsar=1[vout]" in fc
+    assert "[vout]" in blur_audio_args
+    assert "0:a?" in blur_audio_args
+    assert "-an" not in blur_audio_args
+
+    blur_silent_args = build_ffmpeg_transcode_args(
+        src, out, probe_silent, "ffmpeg", reframe_mode="blur_pad"
+    )
+    assert "[vout]" in blur_silent_args
+    assert "0:a?" not in blur_silent_args
+    assert "-an" in blur_silent_args
+
+    assert len(filter_reframe_warnings(probe_audio.warnings, "original")) == 1
+    assert filter_reframe_warnings(probe_audio.warnings, "center_crop") == []
+    assert filter_reframe_warnings(probe_audio.warnings, "blur_pad") == []

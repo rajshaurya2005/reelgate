@@ -7,6 +7,8 @@ export type AccountStatus =
 
 export type PostingMode = "approval_required" | "auto_post";
 
+export type ReframeMode = "original" | "center_crop" | "blur_pad";
+
 export type JobStatus =
   | "queued"
   | "downloading"
@@ -54,6 +56,7 @@ export interface InternalJob {
   cover_timestamp_sec: number | null;
   clip_start_sec: number | null;
   clip_end_sec: number | null;
+  reframe_mode: ReframeMode;
   force_repost: boolean;
   approval_required: boolean;
   status: JobStatus;

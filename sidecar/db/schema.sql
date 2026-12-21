@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     cover_timestamp_sec  REAL,
     clip_start_sec       REAL,
     clip_end_sec         REAL,
+    reframe_mode         TEXT NOT NULL DEFAULT 'original'
+                         CHECK (reframe_mode IN ('original', 'center_crop', 'blur_pad')),
     force_repost         INTEGER NOT NULL DEFAULT 0 CHECK (force_repost IN (0, 1)),
     approval_required    INTEGER NOT NULL DEFAULT 1 CHECK (approval_required IN (0, 1)),
     status               TEXT NOT NULL

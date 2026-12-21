@@ -110,12 +110,20 @@ export function Approvals({
             const videoSrc = toPreviewUrl(job.local_video_path);
             const coverSrc = toPreviewUrl(job.local_cover_path);
             const draft = captions[job.job_id] ?? job.caption;
-            const hasAspectWarning = job.warnings.some((w) =>
-              w.toLowerCase().includes("aspect") || w.toLowerCase().includes("landscape"),
-            );
+            const hasAspectWarning =
+              job.reframe_mode === "original" &&
+              job.warnings.some((w) =>
+                w.toLowerCase().includes("aspect") || w.toLowerCase().includes("landscape"),
+              );
             const overLimit = draft.length > CAPTION_MAX;
             const busy = busyId === job.job_id;
             const clipRange = formatClipRange(job.clip_start_sec, job.clip_end_sec);
+            const reframeLabel =
+              job.reframe_mode === "center_crop"
+                ? "9:16 Crop"
+                : job.reframe_mode === "blur_pad"
+                  ? "9:16 Blur Pad"
+                  : null;
 
             return (
               <section className="card approval-card" key={job.job_id}>
@@ -141,9 +149,10 @@ export function Approvals({
                     <div>
                       <strong>{job.title || job.video_id}</strong>
                       <div className="muted small">{accountLabel(job.account_id)}</div>
-                      {clipRange && (
+                      {(clipRange || reframeLabel) && (
                         <div className="tag-row">
-                          <span className="tag mono">{clipRange}</span>
+                          {clipRange && <span className="tag mono">{clipRange}</span>}
+                          {reframeLabel && <span className="tag">{reframeLabel}</span>}
                         </div>
                       )}
                     </div>

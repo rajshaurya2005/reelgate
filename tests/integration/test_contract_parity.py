@@ -156,6 +156,9 @@ def test_events_and_sqlite_schema_parity() -> None:
     assert _extract_ts_union(types_ts, "JobStatus") == _extract_sql_check_values(
         job_section, "status"
     )
+    assert _extract_ts_union(types_ts, "ReframeMode") == _extract_sql_check_values(
+        job_section, "reframe_mode"
+    )
 
     db_rs = _read_glob(list((REPO_ROOT / "src-tauri" / "src" / "db").glob("*.rs")))
     acc_cols = _extract_sql_table_columns(schema_sql, "accounts_meta")
@@ -173,6 +176,7 @@ def test_events_and_sqlite_schema_parity() -> None:
         "cover_timestamp_sec",
         "clip_start_sec",
         "clip_end_sec",
+        "reframe_mode",
         "force_repost",
         "approval_required",
         "status",

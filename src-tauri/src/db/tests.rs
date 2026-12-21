@@ -41,6 +41,7 @@ fn seed_schema(db_path: &Path) {
             cover_timestamp_sec REAL,
             clip_start_sec REAL,
             clip_end_sec REAL,
+            reframe_mode TEXT NOT NULL DEFAULT 'original',
             force_repost INTEGER NOT NULL DEFAULT 0,
             approval_required INTEGER NOT NULL DEFAULT 1,
             status TEXT NOT NULL,
@@ -70,7 +71,7 @@ fn seed_schema(db_path: &Path) {
     )
     .unwrap();
     conn.execute(
-        "INSERT INTO jobs VALUES ('job_1','acc_1','idem-1','hash1','dQw4w9WgXcQ','https://www.youtube.com/watch?v=dQw4w9WgXcQ','Demo','Hello #reels',1.5,15.0,45.0,0,1,'awaiting_approval',60,'[\"landscape_aspect\"]','/tmp/reel.mp4','/tmp/cover.jpg',NULL,NULL,NULL,NULL,'2026-01-01T12:00:00Z','2026-01-01T12:01:00Z')",
+        "INSERT INTO jobs VALUES ('job_1','acc_1','idem-1','hash1','dQw4w9WgXcQ','https://www.youtube.com/watch?v=dQw4w9WgXcQ','Demo','Hello #reels',1.5,15.0,45.0,'blur_pad',0,1,'awaiting_approval',60,'[\"landscape_aspect\"]','/tmp/reel.mp4','/tmp/cover.jpg',NULL,NULL,NULL,NULL,'2026-01-01T12:00:00Z','2026-01-01T12:01:00Z')",
         [],
     )
     .unwrap();
@@ -96,6 +97,7 @@ fn reads_schema_read_only_even_with_spaces_in_path() {
     assert_eq!(page.jobs[0].cover_timestamp_sec, Some(1.5));
     assert_eq!(page.jobs[0].clip_start_sec, Some(15.0));
     assert_eq!(page.jobs[0].clip_end_sec, Some(45.0));
+    assert_eq!(page.jobs[0].reframe_mode, "blur_pad");
 
     let single = get_job(&db_path, "job_1").unwrap().unwrap();
     assert_eq!(single.job_id, "job_1");

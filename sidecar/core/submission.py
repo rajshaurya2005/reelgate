@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Any
 
 from sidecar.core.events import EventBus
-from sidecar.db.store import JobStore
+from sidecar.db.store import VALID_REFRAME_MODES, JobStore
 from sidecar.engine.media import MAX_DURATION_SEC, MIN_DURATION_SEC, canonicalize_youtube_url
 from sidecar.security import SidecarError, sanitize_caption
 
@@ -50,6 +50,17 @@ def validate_clip_bounds(
     return start, end
 
 
+def validate_reframe_mode(reframe_mode: Any) -> str:
+    if reframe_mode is None:
+        return "original"
+    if not isinstance(reframe_mode, str) or reframe_mode not in VALID_REFRAME_MODES:
+        raise SidecarError(
+            "INVALID_REQUEST",
+            "reframe_mode must be one of: original, center_crop, blur_pad.",
+        )
+    return reframe_mode
+
+
 async def inspect_video_for_mcp(
     youtube_url: str,
     *,
@@ -83,6 +94,7 @@ async def submit_reel_job(
     cover_timestamp_sec: float | None = None,
     clip_start_sec: Any = None,
     clip_end_sec: Any = None,
+    reframe_mode: Any = None,
     force_repost: bool = False,
     store: JobStore,
     events: EventBus,
@@ -96,6 +108,7 @@ async def submit_reel_job(
             "idempotency_key must be between 8 and 128 characters.",
         )
     norm_clip_start, norm_clip_end = validate_clip_bounds(clip_start_sec, clip_end_sec)
+    norm_reframe_mode = validate_reframe_mode(reframe_mode)
     video_id, canonical_url = canonicalize_youtube_url(youtube_url)
     cleaned_caption = sanitize_caption(caption)
     account = store.get_account(account_id)
@@ -132,6 +145,7 @@ async def submit_reel_job(
         cover_timestamp_sec=cover_timestamp_sec,
         clip_start_sec=norm_clip_start,
         clip_end_sec=norm_clip_end,
+        reframe_mode=norm_reframe_mode,
         force_repost=bool(force_repost),
         approval_required=approval_required,
     )

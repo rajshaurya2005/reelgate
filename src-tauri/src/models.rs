@@ -51,6 +51,8 @@ pub struct InternalJob {
     pub cover_timestamp_sec: Option<f64>,
     pub clip_start_sec: Option<f64>,
     pub clip_end_sec: Option<f64>,
+    #[serde(default = "default_reframe_mode")]
+    pub reframe_mode: String,
     pub force_repost: bool,
     pub approval_required: bool,
     pub status: String,
@@ -139,6 +141,10 @@ pub struct AccountAddInput {
     #[serde(default = "default_daily_cap")]
     pub daily_cap: i64,
     pub style_hint: Option<String>,
+}
+
+fn default_reframe_mode() -> String {
+    "original".to_string()
 }
 
 fn default_posting_mode() -> String {

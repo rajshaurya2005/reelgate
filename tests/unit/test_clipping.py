@@ -232,6 +232,7 @@ def test_migration_adds_clip_columns_and_rebuilds_dedup_index(tmp_path: Path) ->
         assert legacy is not None
         assert legacy["clip_start_sec"] is None
         assert legacy["clip_end_sec"] is None
+        assert legacy["reframe_mode"] == "original"
 
         j1, d1 = store.create_or_dedup_job(
             account_id="acc_1",
