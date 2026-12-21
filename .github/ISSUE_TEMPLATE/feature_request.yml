@@ -35,5 +35,5 @@ body:
     attributes:
       label: Contract & dependency impact
       options:
-        - label: This changes `docs/CONTRACT.md` (routes, schemas, headers, error codes, or IPC commands)
+        - label: This changes cross-boundary contracts (routes, MCP tools, schemas, headers, error codes, or IPC commands)
         - label: This requires a new runtime dependency or supported runtime version change
