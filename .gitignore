@@ -1,0 +1,29 @@
+# Credentials & local state
+config.py
+*.db
+*.db-wal
+*.db-shm
+vault.bin
+.env
+.env.*
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+
+# Tauri / Sidecar builds
+src-tauri/target/
+sidecar/dist/
+sidecar/build/
+
+# Ephemeral media & logs
+tmp/
+*.log
+
+# OS
+.DS_Store
