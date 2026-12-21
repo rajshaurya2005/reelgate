@@ -2,6 +2,8 @@
 name = "reelgate"
 version = "0.1.0"
 description = "reelgate desktop host and MCP supervisor"
+license = "MIT"
+repository = "https://github.com/rajshaurya2005/reelgate"
 edition = "2021"
 
 [lib]
