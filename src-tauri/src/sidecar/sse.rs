@@ -85,6 +85,7 @@ impl SidecarManager {
                                     }
                                     if let Some(app) = app_handle.read().await.as_ref() {
                                         let _ = app.emit(&ev_name, &payload);
+                                        super::notify::maybe_notify(app, &ev_name, &payload);
                                     }
                                 }
                             } else {

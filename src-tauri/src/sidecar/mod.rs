@@ -1,5 +1,6 @@
 mod http;
 mod lifecycle;
+mod notify;
 mod process;
 mod snippets;
 mod sse;
