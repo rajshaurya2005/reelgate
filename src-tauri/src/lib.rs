@@ -31,13 +31,14 @@ fn acquire_instance_lock(data_dir: &Path) -> Result<InstanceLock, String> {
     let lock_path = data_dir.join("app.lock");
     let file = File::options()
         .create(true)
+        .truncate(false)
         .write(true)
         .read(true)
         .open(&lock_path)
         .map_err(|e| format!("failed to open lock file: {e}"))?;
     let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
     if rc != 0 {
-        return Err("Another instance of Insta-Agent is already running.".to_string());
+        return Err("Another instance of reelgate is already running.".to_string());
     }
     Ok(InstanceLock { _file: file })
 }
@@ -48,6 +49,7 @@ fn acquire_instance_lock(data_dir: &Path) -> Result<InstanceLock, String> {
     let lock_path = data_dir.join("app.lock");
     let file = File::options()
         .create(true)
+        .truncate(false)
         .write(true)
         .read(true)
         .open(&lock_path)
@@ -123,17 +125,15 @@ pub fn run() {
                 log_buffer,
             });
 
-            // Build system tray menu: Show Window, Restart Server, Quit Insta-Agent
             let show_item = MenuItem::with_id(app, "show", "Show Window", true, None::<&str>)?;
             let restart_item =
                 MenuItem::with_id(app, "restart", "Restart Server", true, None::<&str>)?;
-            let quit_item =
-                MenuItem::with_id(app, "quit", "Quit Insta-Agent", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit reelgate", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &restart_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Insta-Agent")
+                .tooltip("reelgate")
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
@@ -210,5 +210,5 @@ pub fn run() {
             ipc::export_diagnostics,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Insta-Agent");
+        .expect("error while running reelgate");
 }

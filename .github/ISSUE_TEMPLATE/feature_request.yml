@@ -1,0 +1,39 @@
+name: Feature Request
+description: Propose a new capability or improvement for reelgate.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - MCP tools / protocol
+        - Approval & job workflow
+        - Media pipeline (yt-dlp / ffmpeg)
+        - Account & vault management
+        - Desktop UI / UX
+        - Packaging / DX / CI
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What problem or limitation does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, API/IPC impact (if any), and security considerations.
+    validations:
+      required: true
+  - type: checkboxes
+    id: contract
+    attributes:
+      label: Contract & dependency impact
+      options:
+        - label: This changes `docs/CONTRACT.md` (routes, schemas, headers, error codes, or IPC commands)
+        - label: This requires a new runtime dependency or supported runtime version change

@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Optional PyInstaller --onedir packaging script for the Python 3.12 sidecar.
-# Development workflow remains uv-managed (`uv run --project sidecar --python 3.12 python -m sidecar.main`).
-#
-# Target defaults to macOS Apple Silicon (aarch64-apple-darwin).
-# For Intel macOS (x86_64-apple-darwin), run on an x86_64 host/runner or under Rosetta 2:
-#   arch -x86_64 ./scripts/build_sidecar.sh x86_64-apple-darwin
-# PyInstaller does not support true cross-compilation between macOS CPU architectures.
-#
-# Optional Tauri bundle hook (add under `bundle` in src-tauri/tauri.conf.json only when shipping standalone):
-#   "resources": {
-#     "../dist/sidecar/aarch64-apple-darwin/insta-agent-sidecar": "sidecar"
-#   }
-# At runtime, src-tauri/src/sidecar.rs checks `<resource_dir>/sidecar/insta-agent-sidecar` automatically.
 
 set -euo pipefail
 
@@ -50,7 +37,7 @@ uv run --project "${REPO_ROOT}/sidecar" --group build --python 3.12 \
   --noconfirm \
   --clean \
   --onedir \
-  --name insta-agent-sidecar \
+  --name reelgate-sidecar \
   --distpath "${DIST_DIR}" \
   --workpath "${WORK_DIR}" \
   --specpath "${SPEC_DIR}" \
@@ -82,4 +69,4 @@ uv run --project "${REPO_ROOT}/sidecar" --group build --python 3.12 \
   --collect-submodules instagrapi \
   "${REPO_ROOT}/sidecar/main.py"
 
-echo "Built: ${DIST_DIR}/insta-agent-sidecar/insta-agent-sidecar"
+echo "Built: ${DIST_DIR}/reelgate-sidecar/reelgate-sidecar"

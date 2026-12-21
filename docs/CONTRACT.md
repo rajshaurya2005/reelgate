@@ -1,4 +1,4 @@
-# Insta-Agent Cross-Boundary Contract
+# reelgate Cross-Boundary Contract
 
 This document freezes the interfaces between:
 - **T2 (`sidecar/**`)**: Python 3.12 MCP Streamable HTTP server, Internal Control API, SQLite writer, media pipeline, and `instagrapi` uploader.
@@ -16,7 +16,7 @@ Any breaking change to a schema, path, port default, header, error code, or IPC 
 | Instagram backend | `instagrapi` | Session-cached, `delay_range = [2, 5]`; full login only on `LoginRequired`. |
 | Dev sidecar runtime | `uv` + Python 3.12 | `uv run --project sidecar python -m sidecar.main`. |
 | Landscape / non-9:16 video | Upload as-is with warning | Reported in `inspect_video.warnings`; never auto-rejected solely for aspect ratio. |
-| Window close behavior | Minimize to tray | Keeps MCP server alive; explicit "Quit Insta-Agent" menu item stops sidecar and exits. |
+| Window close behavior | Minimize to tray | Keeps MCP server alive; explicit "Quit reelgate" menu item stops sidecar and exits. |
 | Default MCP port | `38471` | Configurable via Tauri UI; host emits `http://127.0.0.1:<port>/mcp`. |
 | Bind address (all loopback APIs) | `127.0.0.1` | Strictly IPv4 loopback. Never bind `0.0.0.0` or `::`. Never emit `localhost` in client snippets. |
 | Internal / Vault callback ports | Ephemeral (`127.0.0.1:<port>`) | Bound on loopback only, protected by per-boot `X-Internal-Secret`. |
@@ -28,7 +28,7 @@ Any breaking change to a schema, path, port default, header, error code, or IPC 
 | ID formats | `acc_<ulid>`, `job_<ulid>`, `chg_<ulid>` | Opaque, never derived from usernames or paths. |
 
 **Security boundaries:**
-- **Rust host** is sole owner and writer of `vault.bin` and the OS Keychain DEK (`service="com.insta-agent.vault"`, `account="master-dek"`).
+- **Rust host** is sole owner and writer of `vault.bin` and the OS Keychain DEK (`service="com.reelgate.vault"`, `account="master-dek"`).
 - **Python sidecar** is sole writer of `jobs.db` and never writes credentials, TOTP seeds, or `ig_session_json` to disk.
 - **AI MCP clients** only ever see opaque `account_id`, video metadata, and sanitized job status—never credentials, sessions, cookies, `internal_secret`, or local filesystem paths.
 - **Log redaction** (both Rust and Python): strip `Authorization`, `X-Internal-Secret`, passwords, `totp_seed`, cookies, `sessionid`, and `authorization_data` from logs, diagnostics exports, and error messages.
@@ -47,7 +47,7 @@ On spawn, Rust opens `stdin`/`stdout`/`stderr` pipes, launches the sidecar in it
   "internal_port": 51420,
   "mcp_port": 38471,
   "vault_callback_url": "http://127.0.0.1:51419",
-  "data_dir": "/Users/alice/Library/Application Support/com.insta-agent.app",
+  "data_dir": "/Users/alice/Library/Application Support/com.reelgate.app",
   "ffmpeg_path": "/path/to/ffmpeg",
   "ffprobe_path": "/path/to/ffprobe",
   "ytdlp_path": "/path/to/yt-dlp"
@@ -203,7 +203,7 @@ Hosted by the Tauri Rust host on `127.0.0.1:<vault_port>` (base URL passed as `v
 Set at the server level (individual tool descriptions must **not** contain imperative behavioral directives like "always do X" or "you must call Y first"):
 
 ```
-Insta-Agent manages Instagram Reels publishing from YouTube video URLs through a local approval-gated desktop app. Typical workflow: call list_accounts to discover valid account_id values and their status/daily_remaining, call inspect_video to verify compatibility and duplicate status before submission, call submit_reel with a unique idempotency_key (8-128 chars) to enqueue a job asynchronously, and poll get_job_status or list_jobs to track progress. Use cancel_job to stop a job that has not started uploading. Local filesystem paths and account credentials are never exposed.
+reelgate manages Instagram Reels publishing from YouTube video URLs through a local approval-gated desktop app. Typical workflow: call list_accounts to discover valid account_id values and their status/daily_remaining, call inspect_video to verify compatibility and duplicate status before submission, call submit_reel with a unique idempotency_key (8-128 chars) to enqueue a job asynchronously, and poll get_job_status or list_jobs to track progress. Use cancel_job to stop a job that has not started uploading. Local filesystem paths and account credentials are never exposed.
 ```
 
 ### YouTube URL Allowlist & Canonicalization
@@ -605,7 +605,7 @@ Replace `<PORT>` (default `38471`) and `<MCP_TOKEN>` with values from the Tauri 
 
 ### Claude Code
 ```bash
-claude mcp add --transport http insta-agent http://127.0.0.1:<PORT>/mcp \
+claude mcp add --transport http reelgate http://127.0.0.1:<PORT>/mcp \
   --header "Authorization: Bearer <MCP_TOKEN>"
 ```
 
@@ -613,7 +613,7 @@ claude mcp add --transport http insta-agent http://127.0.0.1:<PORT>/mcp \
 ```json
 {
   "mcpServers": {
-    "insta-agent": {
+    "reelgate": {
       "url": "http://127.0.0.1:<PORT>/mcp",
       "headers": {
         "Authorization": "Bearer <MCP_TOKEN>"
@@ -627,7 +627,7 @@ claude mcp add --transport http insta-agent http://127.0.0.1:<PORT>/mcp \
 ```json
 {
   "mcpServers": {
-    "insta-agent": {
+    "reelgate": {
       "serverUrl": "http://127.0.0.1:<PORT>/mcp",
       "headers": {
         "Authorization": "Bearer <MCP_TOKEN>"

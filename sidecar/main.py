@@ -73,7 +73,6 @@ def _start_stdin_eof_watchdog() -> threading.Thread:
 
     def _watch() -> None:
         try:
-            # Read raw fd directly so interpreter shutdown never deadlocks on BufferedReader's lock.
             while True:
                 chunk = os.read(stdin_fd, 1)
                 if not chunk:
@@ -94,9 +93,7 @@ def _configure_logging(orchestrator: Orchestrator | None = None) -> None:
 
     if not root.handlers:
         handler = logging.StreamHandler(sys.stderr)
-        handler.setFormatter(
-            logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
-        )
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
         handler.addFilter(redactor)
         root.addHandler(handler)
     else:
@@ -124,7 +121,6 @@ async def run_sidecar(config: RuntimeConfig) -> None:
     orchestrator = Orchestrator(config, store, workspace, ig_engine)
     _configure_logging(orchestrator)
 
-    # Fetch initial MCP Bearer token from Rust vault (memory-only).
     try:
         initial_token = await vault.fetch_mcp_token()
         orchestrator.set_mcp_token(initial_token)
@@ -144,7 +140,6 @@ async def run_sidecar(config: RuntimeConfig) -> None:
     mcp_app = create_mcp_asgi_app(orchestrator)
     internal_app = create_internal_app(orchestrator, on_shutdown_request=_trigger_exit)
 
-    # Strictly IPv4 loopback (127.0.0.1) per contract §1.
     mcp_cfg = uvicorn.Config(
         mcp_app,
         host="127.0.0.1",

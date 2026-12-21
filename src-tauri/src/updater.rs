@@ -42,7 +42,6 @@ struct GithubRelease {
     assets: Vec<GithubAsset>,
 }
 
-/// Parses a `SHA2-256SUMS` file and extracts the hex digest for `filename`.
 pub fn parse_sha256_sums(contents: &str, filename: &str) -> Option<String> {
     for line in contents.lines() {
         let trimmed = line.trim();
@@ -52,19 +51,19 @@ pub fn parse_sha256_sums(contents: &str, filename: &str) -> Option<String> {
         let mut parts = trimmed.split_whitespace();
         let hash = parts.next()?;
         let name = parts.next()?;
-        // Handle binary marker `*filename`
         let clean_name = name.trim_start_matches('*');
-        if clean_name == filename && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if clean_name == filename && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        {
             return Some(hash.to_ascii_lowercase());
         }
     }
     None
 }
 
-/// Computes SHA-256 of `bytes` and constant-time compares it against `expected_hex`.
 pub fn verify_sha256(bytes: &[u8], expected_hex: &str) -> Result<String, UpdaterError> {
     let expected_norm = expected_hex.trim().to_ascii_lowercase();
-    let expected_bytes = hex::decode(&expected_norm).map_err(|_| UpdaterError::InvalidChecksumFormat)?;
+    let expected_bytes =
+        hex::decode(&expected_norm).map_err(|_| UpdaterError::InvalidChecksumFormat)?;
     if expected_bytes.len() != 32 {
         return Err(UpdaterError::InvalidChecksumFormat);
     }
@@ -80,7 +79,6 @@ pub fn verify_sha256(bytes: &[u8], expected_hex: &str) -> Result<String, Updater
     Ok(actual_hex)
 }
 
-/// Atomically writes `bytes` to `target_path` with mode `0755` via temp file -> fsync -> rename.
 pub fn atomic_install_binary(target_path: &Path, bytes: &[u8]) -> Result<(), UpdaterError> {
     let parent = target_path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
@@ -148,12 +146,14 @@ pub fn is_newer_version(current: Option<&str>, latest: &str) -> bool {
 
 fn http_client() -> Result<Client, UpdaterError> {
     Ok(Client::builder()
-        .user_agent("insta-agent-desktop/0.1.0")
+        .user_agent("reelgate-desktop/0.1.0")
         .timeout(std::time::Duration::from_secs(120))
         .build()?)
 }
 
-pub async fn check_ytdlp_update(current_ytdlp_path: &Path) -> Result<YtDlpUpdateCheck, UpdaterError> {
+pub async fn check_ytdlp_update(
+    current_ytdlp_path: &Path,
+) -> Result<YtDlpUpdateCheck, UpdaterError> {
     let current_version = probe_ytdlp_version(current_ytdlp_path);
     let client = http_client()?;
     let release: GithubRelease = client

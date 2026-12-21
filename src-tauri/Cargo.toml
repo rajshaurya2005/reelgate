@@ -1,11 +1,11 @@
 [package]
-name = "insta-agent"
+name = "reelgate"
 version = "0.1.0"
-description = "Insta-Agent desktop host and MCP supervisor"
+description = "reelgate desktop host and MCP supervisor"
 edition = "2021"
 
 [lib]
-name = "insta_agent_lib"
+name = "reelgate_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

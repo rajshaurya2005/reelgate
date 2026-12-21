@@ -17,6 +17,12 @@ import type {
   YtDlpUpdateCheck,
   YtDlpUpdateResult,
 } from "../types";
+import {
+  buildPreviewConnection,
+  previewStoppedStatus,
+  rotatePreviewToken,
+  setPreviewPort,
+} from "./preview";
 
 export const isTauriRuntime = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -27,60 +33,9 @@ export function toPreviewUrl(localPath: string | null): string | null {
   return convertFileSrc(localPath);
 }
 
-const buildPreviewConnection = (port: number, token: string): McpConnectionInfo => {
-  const url = `http://127.0.0.1:${port}/mcp`;
-  return {
-    url,
-    port,
-    token,
-    token_rotated_at: new Date().toISOString(),
-    snippets: {
-      claude_code: `claude mcp add --transport http insta-agent ${url} \\\n  --header "Authorization: Bearer ${token}"`,
-      cursor: JSON.stringify(
-        {
-          mcpServers: {
-            "insta-agent": {
-              url,
-              headers: { Authorization: `Bearer ${token}` },
-            },
-          },
-        },
-        null,
-        2,
-      ),
-      agy: JSON.stringify(
-        {
-          mcpServers: {
-            "insta-agent": {
-              serverUrl: url,
-              headers: { Authorization: `Bearer ${token}` },
-            },
-          },
-        },
-        null,
-        2,
-      ),
-    },
-  };
-};
-
-// Preview-mode in-memory state when running inside a plain browser (npm run dev / preview)
-let previewPort = 38471;
-let previewToken = "preview_token_not_for_production";
-const previewStoppedStatus = (): ServerStatus => ({
-  state: "stopped",
-  mcp_port: previewPort,
-  uptime_sec: null,
-  version: "0.1.0-preview",
-  ytdlp_version: null,
-  ffmpeg_version: null,
-  active_jobs: 0,
-  last_error: null,
-});
-
 export async function serverStart(port?: number): Promise<ServerStatus> {
   if (!isTauriRuntime()) {
-    if (port) previewPort = port;
+    if (port) setPreviewPort(port);
     return { ...previewStoppedStatus(), state: "running", uptime_sec: 1 };
   }
   return invoke<ServerStatus>("server_start", port !== undefined ? { port } : {});
@@ -105,7 +60,7 @@ export async function serverStatus(): Promise<ServerStatus> {
 
 export async function setServerPort(port: number): Promise<ServerStatus> {
   if (!isTauriRuntime()) {
-    previewPort = port;
+    setPreviewPort(port);
     return previewStoppedStatus();
   }
   return invoke<ServerStatus>("set_server_port", { port });
@@ -117,14 +72,13 @@ export async function pickFreePort(): Promise<number> {
 }
 
 export async function getMcpConnectionInfo(): Promise<McpConnectionInfo> {
-  if (!isTauriRuntime()) return buildPreviewConnection(previewPort, previewToken);
+  if (!isTauriRuntime()) return buildPreviewConnection();
   return invoke<McpConnectionInfo>("get_mcp_connection_info");
 }
 
 export async function rotateMcpToken(): Promise<McpConnectionInfo> {
   if (!isTauriRuntime()) {
-    previewToken = `preview_rot_${Date.now()}`;
-    return buildPreviewConnection(previewPort, previewToken);
+    return buildPreviewConnection(undefined, rotatePreviewToken());
   }
   return invoke<McpConnectionInfo>("rotate_mcp_token");
 }

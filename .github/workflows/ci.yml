@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-sidecar:
+    name: Python Sidecar (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: sidecar/uv.lock
+
+      - name: Install Python dependencies
+        run: uv sync --project sidecar --python ${{ matrix.python-version }} --group dev
+
+      - name: Check formatting (ruff format)
+        run: uv run --project sidecar --python ${{ matrix.python-version }} ruff format --check sidecar tests
+
+      - name: Lint (ruff check)
+        run: uv run --project sidecar --python ${{ matrix.python-version }} ruff check sidecar tests
+
+      - name: Syntax check (py_compile)
+        run: uv run --project sidecar --python ${{ matrix.python-version }} python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for r in ('sidecar', 'tests') for p in sorted(pathlib.Path(r).rglob('*.py')) if '.venv' not in p.parts]"
+
+      - name: Run tests (pytest)
+        run: uv run --project sidecar --python ${{ matrix.python-version }} pytest -v tests
+
+      - name: Validate packaging script syntax
+        run: bash -n scripts/build_sidecar.sh
+
+  rust-host:
+    name: Rust Host (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Check formatting (cargo fmt)
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+
+      - name: Lint (cargo clippy)
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Run tests (cargo test)
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  frontend:
+    name: Frontend (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["24"]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm exec tsc -- --noEmit
+
+      - name: Build production bundle
+        run: npm run build

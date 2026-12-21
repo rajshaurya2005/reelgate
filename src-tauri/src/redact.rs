@@ -29,7 +29,6 @@ static KV_SECRET_RE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid kv secret regex")
 });
 
-/// Strips credentials, tokens, headers, cookies, and session secrets from arbitrary text.
 pub fn redact_text(input: &str) -> String {
     let s = JSON_SECRET_RE.replace_all(input, r#""$1":"[REDACTED]""#);
     let s = HEADER_RE.replace_all(&s, "$1: [REDACTED]");

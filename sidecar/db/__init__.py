@@ -1,1 +1,1 @@
-"""SQLite persistence layer for Insta-Agent."""
+"""SQLite persistence layer for reelgate."""

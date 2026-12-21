@@ -19,7 +19,6 @@ _CROCKFORD_BASE32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _HASHTAG_RE = re.compile(r"(?<![\w&])#\w+")
 
-# Secret patterns scrubbed from logs and error messages.
 _HEADER_SECRET_RE = re.compile(
     r"(?i)\b(authorization|x-internal-secret|cookie|set-cookie)\s*[:=]\s*([^\r\n,;\"']+)"
 )

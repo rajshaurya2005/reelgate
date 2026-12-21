@@ -1,4 +1,12 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import {
+  AccountAddModal,
+  emptyAddForm,
+  type AddFormState,
+} from "../components/accounts/AccountAddModal";
+import { AccountCard } from "../components/accounts/AccountCard";
+import { AccountEditModal } from "../components/accounts/AccountEditModal";
+import { ChallengeModal } from "../components/accounts/ChallengeModal";
 import {
   accountAdd,
   accountDelete,
@@ -8,8 +16,8 @@ import {
 } from "../lib/ipc";
 import type {
   AccountMeta,
+  AccountUpdateInput,
   ChallengeRequiredEvent,
-  PostingMode,
 } from "../types";
 
 interface Props {
@@ -21,30 +29,6 @@ interface Props {
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
 }
-
-interface AddFormState {
-  label: string;
-  handle: string;
-  username: string;
-  password: string;
-  totp_seed: string;
-  posting_mode: PostingMode;
-  cooldown_minutes: number;
-  daily_cap: number;
-  style_hint: string;
-}
-
-const emptyAddForm = (): AddFormState => ({
-  label: "",
-  handle: "",
-  username: "",
-  password: "",
-  totp_seed: "",
-  posting_mode: "approval_required",
-  cooldown_minutes: 15,
-  daily_cap: 5,
-  style_hint: "",
-});
 
 export function Accounts({
   accounts,
@@ -58,28 +42,12 @@ export function Accounts({
   const [showAdd, setShowAdd] = useState(false);
   const [addForm, setAddForm] = useState<AddFormState>(emptyAddForm);
   const [editing, setEditing] = useState<AccountMeta | null>(null);
-  const [editMode, setEditMode] = useState<PostingMode>("approval_required");
-  const [editLabel, setEditLabel] = useState("");
-  const [editHandle, setEditHandle] = useState("");
-  const [editCooldown, setEditCooldown] = useState(15);
-  const [editCap, setEditCap] = useState(5);
-  const [editStyle, setEditStyle] = useState("");
   const [challengeAccount, setChallengeAccount] = useState<AccountMeta | null>(null);
   const [challengeCode, setChallengeCode] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const openEdit = (acc: AccountMeta) => {
-    setEditing(acc);
-    setEditLabel(acc.label);
-    setEditHandle(acc.handle);
-    setEditMode(acc.posting_mode);
-    setEditCooldown(acc.cooldown_minutes);
-    setEditCap(acc.daily_cap);
-    setEditStyle(acc.style_hint ?? "");
-  };
-
-  const handleAdd = async (e: React.FormEvent) => {
+  const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
     setBusyId("add");
     try {
@@ -99,20 +67,10 @@ export function Accounts({
     }
   };
 
-  const handleEditSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editing) return;
-    setBusyId(editing.account_id);
+  const handleEditSave = async (input: AccountUpdateInput) => {
+    setBusyId(input.account_id);
     try {
-      await accountUpdateSettings({
-        account_id: editing.account_id,
-        label: editLabel,
-        handle: editHandle,
-        posting_mode: editMode,
-        cooldown_minutes: editCooldown,
-        daily_cap: editCap,
-        style_hint: editStyle.trim() || undefined,
-      });
+      await accountUpdateSettings(input);
       setEditing(null);
       onNotice("Account settings updated.");
       await onRefresh();
@@ -234,321 +192,54 @@ export function Accounts({
         </div>
       ) : (
         <div className="account-list">
-          {accounts.map((acc) => {
-            const challenge = pendingChallenges[acc.account_id];
-            const busy = busyId === acc.account_id;
-            return (
-              <section className="card account-card" key={acc.account_id}>
-                <div className="account-card-top">
-                  <div>
-                    <div className="account-heading">
-                      <strong>{acc.label}</strong>
-                      <span className="muted">{acc.handle}</span>
-                      <span className={`pill pill-${acc.status}`}>{acc.status}</span>
-                    </div>
-                    <div className="account-meta-row">
-                      <code className="mono small">{acc.account_id}</code>
-                      <button
-                        className="btn btn-xs"
-                        onClick={() => copyAccountId(acc.account_id)}
-                      >
-                        {copiedId === acc.account_id ? "Copied" : "Copy ID"}
-                      </button>
-                      <span className="tag">{acc.posting_mode}</span>
-                      <span className="tag">
-                        Cooldown: {acc.cooldown_minutes}m
-                      </span>
-                      <span className="tag">
-                        Daily: {acc.daily_used}/{acc.daily_cap} ({acc.daily_remaining} left)
-                      </span>
-                    </div>
-                    {acc.style_hint && (
-                      <p className="muted small style-hint">Style hint: {acc.style_hint}</p>
-                    )}
-                    {acc.last_error && (
-                      <p className="error-text small">{acc.last_error}</p>
-                    )}
-                  </div>
-
-                  <div className="button-row compact">
-                    {(acc.status === "challenge_required" || challenge) && (
-                      <button
-                        className="btn btn-sm btn-warning"
-                        disabled={!serverRunning || busy}
-                        onClick={() => setChallengeAccount(acc)}
-                      >
-                        Resolve Challenge
-                      </button>
-                    )}
-                    <button
-                      className="btn btn-sm"
-                      disabled={!serverRunning || busy}
-                      onClick={() => handleTestLogin(acc)}
-                    >
-                      Test / Re-login
-                    </button>
-                    <button
-                      className="btn btn-sm"
-                      disabled={!serverRunning || busy}
-                      onClick={() => openEdit(acc)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="btn btn-sm btn-danger-outline"
-                      disabled={!serverRunning || busy}
-                      onClick={() => handleDelete(acc)}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              </section>
-            );
-          })}
+          {accounts.map((acc) => (
+            <AccountCard
+              key={acc.account_id}
+              account={acc}
+              challenge={pendingChallenges[acc.account_id]}
+              serverRunning={serverRunning}
+              busy={busyId === acc.account_id}
+              copied={copiedId === acc.account_id}
+              onCopyId={() => copyAccountId(acc.account_id)}
+              onResolveChallenge={() => setChallengeAccount(acc)}
+              onTestLogin={() => handleTestLogin(acc)}
+              onEdit={() => setEditing(acc)}
+              onDelete={() => handleDelete(acc)}
+            />
+          ))}
         </div>
       )}
 
       {showAdd && (
-        <div className="modal-backdrop" onClick={() => setShowAdd(false)}>
-          <form
-            className="modal modal-wide"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleAdd}
-          >
-            <h2>Add Instagram Account</h2>
-            <div className="form-grid">
-              <label>
-                Label
-                <input
-                  required
-                  value={addForm.label}
-                  onChange={(e) => setAddForm({ ...addForm, label: e.target.value })}
-                  placeholder="Main Brand"
-                />
-              </label>
-              <label>
-                Handle
-                <input
-                  required
-                  value={addForm.handle}
-                  onChange={(e) => setAddForm({ ...addForm, handle: e.target.value })}
-                  placeholder="@example"
-                />
-              </label>
-              <label>
-                Login Username
-                <input
-                  required
-                  value={addForm.username}
-                  onChange={(e) => setAddForm({ ...addForm, username: e.target.value })}
-                />
-              </label>
-              <label>
-                Password
-                <input
-                  required
-                  type="password"
-                  value={addForm.password}
-                  onChange={(e) => setAddForm({ ...addForm, password: e.target.value })}
-                />
-              </label>
-              <label>
-                TOTP Seed (optional)
-                <input
-                  value={addForm.totp_seed}
-                  onChange={(e) => setAddForm({ ...addForm, totp_seed: e.target.value })}
-                  placeholder="Base32 2FA seed"
-                />
-              </label>
-              <label>
-                Posting Mode
-                <select
-                  value={addForm.posting_mode}
-                  onChange={(e) =>
-                    setAddForm({ ...addForm, posting_mode: e.target.value as PostingMode })
-                  }
-                >
-                  <option value="approval_required">approval_required (recommended)</option>
-                  <option value="auto_post">auto_post</option>
-                </select>
-              </label>
-              <label>
-                Cooldown (minutes)
-                <input
-                  type="number"
-                  min={0}
-                  value={addForm.cooldown_minutes}
-                  onChange={(e) =>
-                    setAddForm({
-                      ...addForm,
-                      cooldown_minutes: Number.parseInt(e.target.value, 10) || 0,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Daily Cap
-                <input
-                  type="number"
-                  min={1}
-                  value={addForm.daily_cap}
-                  onChange={(e) =>
-                    setAddForm({
-                      ...addForm,
-                      daily_cap: Math.max(1, Number.parseInt(e.target.value, 10) || 1),
-                    })
-                  }
-                />
-              </label>
-            </div>
-            <label className="full-width">
-              Style Hint (optional, visible to MCP clients)
-              <input
-                value={addForm.style_hint}
-                onChange={(e) => setAddForm({ ...addForm, style_hint: e.target.value })}
-                placeholder="Concise, upbeat tone, 3-5 hashtags"
-              />
-            </label>
-            <div className="modal-actions">
-              <button type="button" className="btn" onClick={() => setShowAdd(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={busyId === "add"}>
-                Save to Vault
-              </button>
-            </div>
-          </form>
-        </div>
+        <AccountAddModal
+          form={addForm}
+          busy={busyId === "add"}
+          onChange={setAddForm}
+          onSubmit={handleAdd}
+          onClose={() => setShowAdd(false)}
+        />
       )}
 
       {editing && (
-        <div className="modal-backdrop" onClick={() => setEditing(null)}>
-          <form
-            className="modal modal-wide"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleEditSave}
-          >
-            <h2>Edit {editing.handle}</h2>
-            <div className="form-grid">
-              <label>
-                Label
-                <input
-                  required
-                  value={editLabel}
-                  onChange={(e) => setEditLabel(e.target.value)}
-                />
-              </label>
-              <label>
-                Handle
-                <input
-                  required
-                  value={editHandle}
-                  onChange={(e) => setEditHandle(e.target.value)}
-                />
-              </label>
-              <label>
-                Posting Mode
-                <select
-                  value={editMode}
-                  onChange={(e) => setEditMode(e.target.value as PostingMode)}
-                >
-                  <option value="approval_required">approval_required</option>
-                  <option value="auto_post">auto_post</option>
-                </select>
-              </label>
-              <label>
-                Cooldown (minutes)
-                <input
-                  type="number"
-                  min={0}
-                  value={editCooldown}
-                  onChange={(e) =>
-                    setEditCooldown(Number.parseInt(e.target.value, 10) || 0)
-                  }
-                />
-              </label>
-              <label>
-                Daily Cap
-                <input
-                  type="number"
-                  min={1}
-                  value={editCap}
-                  onChange={(e) =>
-                    setEditCap(Math.max(1, Number.parseInt(e.target.value, 10) || 1))
-                  }
-                />
-              </label>
-            </div>
-            <label className="full-width">
-              Style Hint
-              <input
-                value={editStyle}
-                onChange={(e) => setEditStyle(e.target.value)}
-              />
-            </label>
-            <div className="modal-actions">
-              <button type="button" className="btn" onClick={() => setEditing(null)}>
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={busyId === editing.account_id}
-              >
-                Save Settings
-              </button>
-            </div>
-          </form>
-        </div>
+        <AccountEditModal
+          key={editing.account_id}
+          account={editing}
+          busy={busyId === editing.account_id}
+          onSave={handleEditSave}
+          onClose={() => setEditing(null)}
+        />
       )}
 
       {challengeAccount && (
-        <div className="modal-backdrop" onClick={() => setChallengeAccount(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>2FA / Challenge Required</h2>
-            <p className="muted">
-              Account <strong>{challengeAccount.handle}</strong> needs verification.
-              {pendingChallenges[challengeAccount.account_id]?.message && (
-                <>
-                  <br />
-                  {pendingChallenges[challengeAccount.account_id].message}
-                </>
-              )}
-            </p>
-            <label className="full-width">
-              Verification Code
-              <input
-                value={challengeCode}
-                onChange={(e) => setChallengeCode(e.target.value)}
-                placeholder="123456"
-              />
-            </label>
-            <div className="modal-actions">
-              <button
-                className="btn"
-                onClick={() => handleChallengeSubmit("resend")}
-                disabled={busyId === challengeAccount.account_id}
-              >
-                Resend
-              </button>
-              <button
-                className="btn"
-                onClick={() => handleChallengeSubmit("cancel")}
-                disabled={busyId === challengeAccount.account_id}
-              >
-                Cancel Challenge
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => handleChallengeSubmit()}
-                disabled={busyId === challengeAccount.account_id}
-              >
-                Submit Code
-              </button>
-            </div>
-          </div>
-        </div>
+        <ChallengeModal
+          account={challengeAccount}
+          challenge={pendingChallenges[challengeAccount.account_id]}
+          code={challengeCode}
+          busy={busyId === challengeAccount.account_id}
+          onCodeChange={setChallengeCode}
+          onSubmit={handleChallengeSubmit}
+          onClose={() => setChallengeAccount(null)}
+        />
       )}
     </div>
   );

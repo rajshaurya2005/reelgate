@@ -1,29 +1,47 @@
 # Credentials & local state
-config.py
+/config.py
 *.db
 *.db-wal
 *.db-shm
 vault.bin
 .env
 .env.*
+*.pem
+*.key
 
-# Python
+# Python & uv
 .venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
 # Node / Frontend
 node_modules/
 frontend/dist/
+npm-debug.log*
+*.tsbuildinfo
 
-# Tauri / Sidecar builds
+# Rust / Tauri / Sidecar builds
 src-tauri/target/
+src-tauri/gen/
+dist/
 sidecar/dist/
 sidecar/build/
+*.spec
 
 # Ephemeral media & logs
 tmp/
 *.log
 
-# OS
+# OS & editor
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

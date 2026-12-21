@@ -39,7 +39,9 @@ class WorkspaceManager:
 
     def validate_job_id(self, job_id: str) -> str:
         if not isinstance(job_id, str) or not _SAFE_JOB_DIR_RE.match(job_id):
-            raise SidecarError("INVALID_PATH", f"Unsafe job identifier: {job_id!r}", http_status=400)
+            raise SidecarError(
+                "INVALID_PATH", f"Unsafe job identifier: {job_id!r}", http_status=400
+            )
         return job_id
 
     def is_within_root(self, candidate: Path) -> bool:

@@ -12,17 +12,12 @@ pub enum AccountStatus {
     Disabled,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PostingMode {
+    #[default]
     ApprovalRequired,
     AutoPost,
-}
-
-impl Default for PostingMode {
-    fn default() -> Self {
-        Self::ApprovalRequired
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

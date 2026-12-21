@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for the main Insta-Agent dashboard window",
+  "description": "Default capability for the main reelgate dashboard window",
   "windows": [
     "main"
   ],
